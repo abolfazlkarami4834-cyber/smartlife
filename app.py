@@ -1,14 +1,28 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, Response
+from flask import Flask, abort, render_template, request, redirect, url_for, session, flash, jsonify, Response
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
-import sqlite3, os, csv, io
+import sqlite3, os, csv, io, secrets
 from datetime import date, datetime, timedelta
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SMARTLIFE_SECRET") or "dev-only-insecure-key-change-me-in-prod"
-ADMIN_USERNAME = "admin"
-ADMIN_INITIAL_PASSWORD = "SL_Admin#2026!Secure"
-DB = os.path.join(os.path.dirname(__file__), "smartlife.db")
+PRODUCTION = os.environ.get("SMARTLIFE_ENV", "").lower() == "production"
+secret_key = os.environ.get("SMARTLIFE_SECRET")
+if PRODUCTION and (not secret_key or len(secret_key) < 32):
+    raise RuntimeError("SMARTLIFE_SECRET must be set to at least 32 characters in production.")
+app.secret_key = secret_key or secrets.token_hex(32)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=PRODUCTION,
+    MAX_CONTENT_LENGTH=1 * 1024 * 1024,
+)
+ADMIN_USERNAME = os.environ.get("SMARTLIFE_ADMIN_USERNAME", "admin").strip()
+ADMIN_INITIAL_PASSWORD = os.environ.get("SMARTLIFE_ADMIN_PASSWORD")
+DB = os.environ.get("SMARTLIFE_DATABASE", os.path.join(os.path.dirname(__file__), "smartlife.db"))
+if not ADMIN_USERNAME:
+    raise RuntimeError("SMARTLIFE_ADMIN_USERNAME cannot be empty.")
+if DB != ":memory:":
+    os.makedirs(os.path.dirname(os.path.abspath(DB)), exist_ok=True)
 
 DEFAULT_CATEGORIES = [
     ("خوراک", "expense"), ("خرید", "expense"), ("تفریح", "expense"),
@@ -20,6 +34,7 @@ DEFAULT_CATEGORIES = [
 def connect():
     c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
+    c.execute("PRAGMA busy_timeout = 5000")
     return c
 
 
@@ -124,11 +139,24 @@ def init_db():
         if "last_run" not in rcols:
             c.execute("ALTER TABLE recurring ADD COLUMN last_run TEXT")
 
-        if not c.execute("SELECT id FROM users WHERE username=?", (ADMIN_USERNAME,)).fetchone():
-            c.execute(
-                "INSERT INTO users(username,password,role,status) VALUES(?,?,?,?)",
-                (ADMIN_USERNAME, generate_password_hash(ADMIN_INITIAL_PASSWORD), "admin", "active"),
-            )
+        admin = c.execute("SELECT * FROM users WHERE username=?", (ADMIN_USERNAME,)).fetchone()
+        if PRODUCTION and not ADMIN_INITIAL_PASSWORD:
+            raise RuntimeError("SMARTLIFE_ADMIN_PASSWORD must be set in production.")
+        if ADMIN_INITIAL_PASSWORD:
+            if len(ADMIN_INITIAL_PASSWORD) < 12:
+                raise RuntimeError("SMARTLIFE_ADMIN_PASSWORD must contain at least 12 characters.")
+            if admin:
+                if (not check_password_hash(admin["password"], ADMIN_INITIAL_PASSWORD)
+                        or admin["role"] != "admin" or admin["status"] != "active"):
+                    c.execute(
+                        "UPDATE users SET password=?, role='admin', status='active' WHERE id=?",
+                        (generate_password_hash(ADMIN_INITIAL_PASSWORD), admin["id"]),
+                    )
+            else:
+                c.execute(
+                    "INSERT INTO users(username,password,role,status) VALUES(?,?,?,?)",
+                    (ADMIN_USERNAME, generate_password_hash(ADMIN_INITIAL_PASSWORD), "admin", "active"),
+                )
 
 
 def ensure_default_categories(uid):
@@ -141,11 +169,6 @@ def ensure_default_categories(uid):
                               (uid, name, kind))
                 except Exception:
                     pass
-
-
-@app.before_request
-def setup_cookies():
-    app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 
 
 def user():
@@ -319,17 +342,16 @@ def total_assets(uid):
 
 def snapshot_net_worth(uid):
     today = date.today().isoformat()
+    assets = total_assets(uid)
+    liabilities = total_liabilities(uid)
     with connect() as c:
-        exists = c.execute(
-            "SELECT id FROM net_worth_history WHERE user_id=? AND snapshot_date=?",
-            (uid, today),
-        ).fetchone()
-        if exists:
-            return
-        assets = total_assets(uid)
-        liabilities = total_liabilities(uid)
         c.execute(
-            "INSERT INTO net_worth_history(user_id,snapshot_date,assets,liabilities,net) VALUES(?,?,?,?,?)",
+            """INSERT INTO net_worth_history(user_id,snapshot_date,assets,liabilities,net)
+               VALUES(?,?,?,?,?)
+               ON CONFLICT(user_id,snapshot_date) DO UPDATE SET
+                 assets=excluded.assets,
+                 liabilities=excluded.liabilities,
+                 net=excluded.net""",
             (uid, today, assets, liabilities, assets - liabilities),
         )
 
@@ -476,8 +498,8 @@ def monthly_series(uid):
     expense = {m: 0 for m in months}
     with connect() as c:
         rows = c.execute(
-            "SELECT kind, amount, tx_date FROM transactions WHERE user_id=? AND tx_date LIKE ?",
-            (uid, months[0] + "%"),
+            "SELECT kind, amount, tx_date FROM transactions WHERE user_id=? AND tx_date>=?",
+            (uid, months[0] + "-01"),
         ).fetchall()
         for r in rows:
             key = r["tx_date"][:7]
@@ -507,7 +529,6 @@ def dashboard():
     generate_due_bills(uid)
     snapshot_net_worth(uid)
     d = page_data()
-    d["tx"] = d["tx"][:5]
     d["monthly"] = monthly_series(uid)
     d["ef"] = emergency_fund_status(uid)
     month_prefix = date.today().strftime("%Y-%m")
@@ -524,6 +545,7 @@ def dashboard():
             limit_fa = to_persian_digits(f"{limit:,}")
             alerts.append(f"از بودجه‌ی «{b['category']}» عبور کرده‌ای: {used_fa} از {limit_fa} تومان.")
     d["alerts"] = alerts
+    d["tx"] = d["tx"][:5]
     return render_template("dashboard.html", **d)
 
 
@@ -535,6 +557,7 @@ def login():
         if (u and check_password_hash(u["password"], request.form.get("password", ""))
                 and u["role"] in ("user", "admin")
                 and (u["status"] or "active") == "active"):
+            session.clear()
             session["uid"] = u["id"]
             ensure_default_categories(u["id"])
             return redirect(url_for("dashboard"))
@@ -654,10 +677,17 @@ def edit_transaction(item):
             if amount <= 0 or not title or kind not in ("income", "expense"):
                 raise ValueError()
             with connect() as c:
+                old_delta = t["amount"] if t["kind"] == "income" else -t["amount"]
+                new_delta = amount if kind == "income" else -amount
                 c.execute(
                     "UPDATE transactions SET title=?, category=?, amount=?, kind=?, tx_date=?, note=? WHERE id=? AND user_id=?",
                     (title, cat, amount, kind, dt, note, item, uid),
                 )
+                if t["account_id"]:
+                    c.execute(
+                        "UPDATE accounts SET balance=balance+? WHERE id=? AND user_id=?",
+                        (new_delta - old_delta, t["account_id"], uid),
+                    )
             snapshot_net_worth(uid)
             flash("تراکنش ویرایش شد.")
             return redirect(url_for("transactions"))
@@ -752,7 +782,7 @@ def notifications_page():
 def mark_notification_read(item):
     with connect() as c:
         c.execute("UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?", (item, user()["id"]))
-    return redirect(request.referrer or url_for("notifications_page"))
+    return redirect(url_for("notifications_page"))
 
 
 @app.route("/budgets", methods=["GET", "POST"])
@@ -1578,5 +1608,15 @@ with app.app_context():
     init_db()
 
 
+@app.route("/healthz")
+def health_check():
+    try:
+        with connect() as c:
+            c.execute("SELECT 1")
+    except sqlite3.Error:
+        abort(503)
+    return jsonify(status="ok")
+
+
 if __name__ == "__main__":
-    app.run(debug=False)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")), debug=False)
