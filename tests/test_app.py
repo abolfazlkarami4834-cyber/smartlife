@@ -8,8 +8,9 @@ _test_dir = tempfile.TemporaryDirectory()
 os.environ["SMARTLIFE_DATABASE"] = os.path.join(_test_dir.name, "test.db")
 os.environ["SMARTLIFE_SECRET"] = "test-secret-key-not-for-production"
 os.environ["SMARTLIFE_ADMIN_PASSWORD"] = "test-admin-password-123"
+os.environ.pop("DATABASE_URL", None)
 
-from app import app, connect, monthly_series, snapshot_net_worth
+from app import PostgresConnection, app, connect, monthly_series, snapshot_net_worth
 from werkzeug.security import generate_password_hash
 
 
@@ -135,6 +136,26 @@ class SmartLifeTests(unittest.TestCase):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
+
+    def test_postgres_adapter_translates_placeholders_and_schema(self):
+        class RecordingConnection:
+            def __init__(self):
+                self.statements = []
+
+            def execute(self, statement, params=()):
+                self.statements.append((statement, params))
+
+        connection = PostgresConnection.__new__(PostgresConnection)
+        connection.connection = RecordingConnection()
+        connection.execute("SELECT * FROM users WHERE id=?", (7,))
+        connection.executescript(
+            "CREATE TABLE users(id INTEGER PRIMARY KEY, created TEXT DEFAULT CURRENT_DATE);"
+        )
+
+        self.assertEqual(connection.connection.statements[0], ("SELECT * FROM users WHERE id=%s", (7,)))
+        schema = connection.connection.statements[1][0]
+        self.assertIn("id SERIAL PRIMARY KEY", schema)
+        self.assertIn("DEFAULT CURRENT_DATE::text", schema)
 
 
 if __name__ == "__main__":

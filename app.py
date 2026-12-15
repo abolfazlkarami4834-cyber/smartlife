@@ -1,7 +1,11 @@
 from flask import Flask, abort, render_template, request, redirect, url_for, session, flash, jsonify, Response
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
-import sqlite3, os, csv, io, secrets
+from psycopg import IntegrityError as PostgresIntegrityError
+from psycopg import Error as PostgresError
+from psycopg import connect as postgres_connect
+from psycopg.rows import dict_row
+import sqlite3, os, csv, io, secrets, re
 from datetime import date, datetime, timedelta
 
 app = Flask(__name__)
@@ -19,9 +23,14 @@ app.config.update(
 ADMIN_USERNAME = os.environ.get("SMARTLIFE_ADMIN_USERNAME", "admin").strip()
 ADMIN_INITIAL_PASSWORD = os.environ.get("SMARTLIFE_ADMIN_PASSWORD")
 DB = os.environ.get("SMARTLIFE_DATABASE", os.path.join(os.path.dirname(__file__), "smartlife.db"))
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://"):]
 if not ADMIN_USERNAME:
     raise RuntimeError("SMARTLIFE_ADMIN_USERNAME cannot be empty.")
-if DB != ":memory:":
+if PRODUCTION and not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL must point to a persistent PostgreSQL database in production.")
+if not DATABASE_URL and DB != ":memory:":
     os.makedirs(os.path.dirname(os.path.abspath(DB)), exist_ok=True)
 
 DEFAULT_CATEGORIES = [
@@ -31,16 +40,62 @@ DEFAULT_CATEGORIES = [
 ]
 
 
+class PostgresConnection:
+    def __init__(self, database_url):
+        self.connection = postgres_connect(database_url, row_factory=dict_row)
+
+    def __enter__(self):
+        self.connection.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return self.connection.__exit__(exc_type, exc_value, traceback)
+
+    def execute(self, statement, params=()):
+        return self.connection.execute(statement.replace("?", "%s"), params)
+
+    def executescript(self, script):
+        script = re.sub(r"\bid INTEGER PRIMARY KEY\b", "id SERIAL PRIMARY KEY", script)
+        script = script.replace("DEFAULT CURRENT_DATE", "DEFAULT CURRENT_DATE::text")
+        script = script.replace("DEFAULT CURRENT_TIMESTAMP", "DEFAULT CURRENT_TIMESTAMP::text")
+        for statement in script.split(";"):
+            if statement.strip():
+                self.execute(statement)
+
+
 def connect():
+    if DATABASE_URL:
+        return PostgresConnection(DATABASE_URL)
     c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA busy_timeout = 5000")
     return c
 
 
+def table_columns(connection, table):
+    if DATABASE_URL:
+        rows = connection.execute(
+            """SELECT column_name FROM information_schema.columns
+               WHERE table_schema=current_schema() AND table_name=?""",
+            (table,),
+        ).fetchall()
+        return [row["column_name"] for row in rows]
+    return [row["name"] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()]
+
+
+def insert_id(connection, statement, params):
+    if DATABASE_URL:
+        return connection.execute(statement + " RETURNING id", params).fetchone()["id"]
+    return connection.execute(statement, params).lastrowid
+
+
+DATABASE_INTEGRITY_ERRORS = (sqlite3.IntegrityError, PostgresIntegrityError)
+DATABASE_ERRORS = (sqlite3.Error, PostgresError)
+
+
 def init_db():
     with connect() as c:
-        c.executescript("""
+        schema = """
         CREATE TABLE IF NOT EXISTS users(
             id INTEGER PRIMARY KEY,
             username TEXT UNIQUE NOT NULL,
@@ -126,16 +181,17 @@ def init_db():
             current_amount INTEGER DEFAULT 0,
             updated TEXT DEFAULT CURRENT_TIMESTAMP
         );
-        """)
-        cols = [r["name"] for r in c.execute("PRAGMA table_info(users)").fetchall()]
+        """
+        c.executescript(schema)
+        cols = table_columns(c, "users")
         if "status" not in cols:
             c.execute("ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'active'")
-        tcols = [r["name"] for r in c.execute("PRAGMA table_info(transactions)").fetchall()]
+        tcols = table_columns(c, "transactions")
         if "account_id" not in tcols:
             c.execute("ALTER TABLE transactions ADD COLUMN account_id INTEGER")
         if "note" not in tcols:
             c.execute("ALTER TABLE transactions ADD COLUMN note TEXT DEFAULT ''")
-        rcols = [r["name"] for r in c.execute("PRAGMA table_info(recurring)").fetchall()]
+        rcols = table_columns(c, "recurring")
         if "last_run" not in rcols:
             c.execute("ALTER TABLE recurring ADD COLUMN last_run TEXT")
 
@@ -164,11 +220,11 @@ def ensure_default_categories(uid):
         n = c.execute("SELECT COUNT(*) n FROM categories WHERE user_id=?", (uid,)).fetchone()["n"]
         if n == 0:
             for name, kind in DEFAULT_CATEGORIES:
-                try:
-                    c.execute("INSERT OR IGNORE INTO categories(user_id,name,kind) VALUES(?,?,?)",
-                              (uid, name, kind))
-                except Exception:
-                    pass
+                c.execute(
+                    """INSERT INTO categories(user_id,name,kind) VALUES(?,?,?)
+                       ON CONFLICT(user_id,name,kind) DO NOTHING""",
+                    (uid, name, kind),
+                )
 
 
 def user():
@@ -574,14 +630,17 @@ def register():
     else:
         try:
             with connect() as c:
-                uid = c.execute("INSERT INTO users(username,password) VALUES(?,?)",
-                                (name, generate_password_hash(pw))).lastrowid
+                uid = insert_id(
+                    c,
+                    "INSERT INTO users(username,password) VALUES(?,?)",
+                    (name, generate_password_hash(pw)),
+                )
             session.clear()
             session["uid"] = uid
             ensure_default_categories(uid)
             flash("حساب با موفقیت ساخته شد؛ خوش آمدی.")
             return redirect(url_for("dashboard"))
-        except sqlite3.IntegrityError:
+        except DATABASE_INTEGRITY_ERRORS:
             flash("این نام کاربری قبلاً استفاده شده.")
     return redirect(url_for("login"))
 
@@ -748,7 +807,7 @@ def categories_page():
                 with connect() as c:
                     c.execute("INSERT INTO categories(user_id,name,kind) VALUES(?,?,?)", (uid, name, kind))
                 flash("دسته اضافه شد.")
-            except sqlite3.IntegrityError:
+            except DATABASE_INTEGRITY_ERRORS:
                 flash("این دسته از قبل وجود دارد.")
         else:
             flash("نام و نوع دسته را درست وارد کن.")
@@ -849,8 +908,12 @@ def deposit_goal(item):
         amount = 0
     uid = user()["id"]
     with connect() as c:
-        c.execute("UPDATE goals SET saved=MIN(target,saved+?) WHERE id=? AND user_id=?",
-                  (max(0, amount), item, uid))
+        value = max(0, amount)
+        c.execute(
+            """UPDATE goals SET saved=CASE WHEN saved+?>target THEN target ELSE saved+? END
+               WHERE id=? AND user_id=?""",
+            (value, value, item, uid),
+        )
     snapshot_net_worth(uid)
     flash("مبلغ به هدف اضافه شد.")
     return redirect(url_for("goals"))
@@ -1149,8 +1212,11 @@ def emergency_fund_page():
                 amount = int(request.form["amount"])
                 with connect() as c:
                     c.execute(
-                        """UPDATE emergency_fund SET current_amount = MAX(0, current_amount - ?) WHERE user_id=?""",
-                        (max(0, amount), uid),
+                        """UPDATE emergency_fund
+                           SET current_amount=CASE WHEN current_amount-? < 0 THEN 0
+                                                   ELSE current_amount-? END
+                           WHERE user_id=?""",
+                        (max(0, amount), max(0, amount), uid),
                     )
                 snapshot_net_worth(uid)
                 flash("مبلغ از پس‌انداز اضطراری برداشت شد.")
@@ -1613,7 +1679,7 @@ def health_check():
     try:
         with connect() as c:
             c.execute("SELECT 1")
-    except sqlite3.Error:
+    except DATABASE_ERRORS:
         abort(503)
     return jsonify(status="ok")
 
