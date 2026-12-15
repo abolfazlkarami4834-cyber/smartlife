@@ -1,0 +1,233 @@
+:root{--bg:#080b1b;--panel:#111831;--panel2:#172044;--border:#29335a;--text:#f4f6ff;--muted:#91a0c4;--violet:#8e58ff;--cyan:#32d9ef;--green:#32e2b2;--rose:#ff679e;--gold:#ffcf72}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 70% 0,#1b2050 0,#090d20 45%,#060817 100%);color:var(--text);font-family:Vazirmatn,sans-serif;min-height:100vh;overflow-x:hidden}
+.glow{position:fixed;z-index:-1;pointer-events:none;filter:blur(100px);opacity:.16;width:350px;height:350px;border-radius:50%}
+.g1{background:#7c44ff;top:10%;left:0}
+.g2{background:#20d6e5;bottom:0;right:5%}
+.shell{display:flex;min-height:100vh}
+
+.sidebar{width:245px;flex-shrink:0;position:sticky;top:0;height:100vh;overflow-y:auto;overflow-x:hidden;background:#080d20ef;border-left:1px solid #222b4d;padding:25px 16px;display:flex;flex-direction:column;scrollbar-width:thin;scrollbar-color:#3a4570 transparent}
+.sidebar::-webkit-scrollbar{width:6px}
+.sidebar::-webkit-scrollbar-thumb{background:#3a4570;border-radius:3px}
+.sidebar::-webkit-scrollbar-track{background:transparent}
+
+.brand{display:flex;align-items:center;gap:12px;padding:0 10px 28px;color:white;text-decoration:none;flex-shrink:0}
+.logo{width:43px;height:43px;border-radius:15px;display:grid;place-items:center;font-size:26px;font-weight:800;background:linear-gradient(135deg,#3ddcf0,#8a42ff);box-shadow:0 0 25px #7355ff66}
+.brand b{font-size:19px;display:block}
+.brand small{font-size:9px;color:#8e9abb;letter-spacing:1px}
+.nav-title{font-size:10px;color:#647394;padding:13px 12px;flex-shrink:0}
+.sidebar nav{display:grid;gap:5px;flex:0 0 auto}
+.sidebar nav a{padding:12px 13px;border-radius:12px;color:#aab5d3;text-decoration:none;display:flex;align-items:center;gap:13px;font-size:12px;transition:.23s;position:relative}
+.sidebar nav a:hover{background:#1b2449;color:white;transform:translateX(-3px)}
+.sidebar nav a.active{background:linear-gradient(100deg,#5126c9,#7a43ed);color:white;box-shadow:0 0 22px #773dff44;border:1px solid #9a7aff}
+.sidebar nav a .badge{background:#ff679e;color:#fff;border-radius:20px;padding:2px 7px;font-size:9px;margin-right:auto}
+.side-card{margin-top:auto;flex-shrink:0;border:1px solid #55428d;background:linear-gradient(140deg,#1d1b40,#11162d);border-radius:16px;padding:16px;color:#c5a5ff;font-size:11px}
+.side-card p{color:#bdc6e5;line-height:1.9}
+.side-footer{display:flex;justify-content:space-between;font-size:9px;color:#7f8cad;padding:17px 5px 0;flex-shrink:0}
+.side-footer a{color:#9eabcc;text-decoration:none}
+
+.main{width:calc(100% - 245px);max-width:1700px;margin:auto;padding:28px 30px;min-width:0}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:25px}
+.topbar h1{font-size:27px;margin:8px 0}
+.topbar h1 span{color:#a68aff}
+.topbar p{font-size:12px;color:#94a2c3;margin:0}
+.kicker{font-size:9px;letter-spacing:1.3px;color:#a48aff}
+.userchip{display:flex;align-items:center;gap:10px;background:#151d3a;border:1px solid var(--border);padding:9px 13px;border-radius:14px}
+.userchip b{font-size:11px}
+.userchip small{display:block;color:#8d9abb;font-size:9px}
+.avatar{width:35px;height:35px;border-radius:12px;background:linear-gradient(135deg,#35d4e9,#7650ff);display:grid;place-items:center;font-weight:800}
+
+.hero{display:flex;align-items:center;justify-content:space-between;border:1px solid #343764;border-radius:23px;background:linear-gradient(110deg,#141b38,#1a1e48 70%,#171638);padding:28px 34px;min-height:225px;margin-bottom:20px;overflow:hidden;position:relative}
+.hero h2{font-size:30px;line-height:1.6;margin:13px 0}
+.hero em,.goal-motivation em,.habit-motivation em,.login-art em{font-style:normal;color:#a98cff}
+.hero p{color:#a6b1d0;font-size:12px;line-height:2;max-width:430px}
+.pill{display:inline-block;background:#252e55;color:#b9a2ff;padding:6px 11px;border-radius:20px;font-size:9px}
+.pill.purple{background:#302458}
+.button{display:inline-block;background:linear-gradient(100deg,#6834e6,#9a50ff);border:0;border-radius:11px;color:white;padding:12px 17px;font:inherit;font-size:11px;text-decoration:none;cursor:pointer;box-shadow:0 6px 20px #773fff33;transition:.22s}
+.button:hover{transform:translateY(-3px);filter:brightness(1.13)}
+.button.soft{background:#1d2649;border:1px solid var(--border);box-shadow:none}
+.button.full{width:100%;text-align:center;margin-top:12px}
+.button.small{padding:7px 12px}
+.hero-visual{width:43%;height:180px;display:grid;place-items:center;position:relative;background:radial-gradient(ellipse,#34427f,#171b3b 60%,transparent 75%)}
+.glass-card{width:230px;height:140px;border-radius:20px;background:linear-gradient(135deg,#405fbe,#3b287e 60%,#1d2454);border:1px solid #8798ff;box-shadow:0 20px 50px #4e47c455;transform:rotate(-7deg);padding:18px;display:flex;flex-direction:column;justify-content:space-between;animation:float 5s ease-in-out infinite}
+.glass-card span{font-size:9px;letter-spacing:1px;color:#cbd5ff}
+.glass-card b{font-size:26px}
+.glass-card strong{font-size:20px}
+.glass-card strong small{font-size:9px}
+.glass-card div{font-size:11px;letter-spacing:2px;color:#c7cfff}
+.orbit{position:absolute;border:1px solid #9a8bff55;border-radius:50%;width:260px;height:180px;transform:rotate(-25deg)}
+.o2{width:310px;height:140px;transform:rotate(25deg)}
+.floatcoin{position:absolute;bottom:10px;right:22%;width:43px;height:43px;border-radius:50%;background:linear-gradient(#ffe17c,#a9681b);display:grid;place-items:center;color:#fff4bb;box-shadow:0 0 20px #ffc44b88;animation:float 4s infinite}
+
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:20px}
+.stat{background:linear-gradient(145deg,#141c3b,#10152b);border:1px solid var(--border);border-radius:17px;padding:20px;animation:fadeup .5s both;min-width:0}
+.stat-icon{display:grid;place-items:center;width:39px;height:39px;border-radius:12px;background:#252e55;font-size:22px;margin-bottom:12px}
+.cyan{color:var(--cyan)}.rose{color:var(--rose)}.violet{color:#ad8aff}.gold{color:var(--gold)}
+.stat small{color:#91a0c3;font-size:10px}
+.stat h2{font-size:21px;margin:8px 0;white-space:normal;overflow-wrap:anywhere}
+.stat h2 small{font-size:9px}
+.status{font-size:9px;color:#a88bff}
+.status.good{color:var(--green)}
+.status.warn{color:var(--rose)}
+.compact{grid-template-columns:repeat(3,1fr)}
+
+.two-col{display:grid;grid-template-columns:1.2fr 1fr;gap:17px;margin-bottom:20px}
+.panel{background:linear-gradient(145deg,#141b38f5,#0e142bf5);border:1px solid var(--border);border-radius:18px;padding:21px;margin-bottom:20px;min-width:0;animation:fadeup .55s both}
+.two-col .panel{margin-bottom:0}
+.panel h3{font-size:14px;margin:0 0 16px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:18px}
+.panel-head h3{margin:0}
+.panel-head small{display:block;color:var(--muted);font-size:9px;margin-top:5px}
+.panel-head a{color:#a78bff;font-size:10px;text-decoration:none}
+.panel ul{margin:8px 0;padding-right:18px}
+.panel ul li{font-size:11px;color:#ffb3c8;line-height:2}
+
+.goal-line{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #252c4a}
+.goal-emoji{width:36px;height:36px;border-radius:12px;background:#242a50;display:grid;place-items:center;color:#a78bff}
+.goal-info{flex:1}
+.goal-info b,.goal-info small{display:block}
+.goal-info b{font-size:11px}
+.goal-info small{font-size:9px;color:#8492b5;margin:5px 0}
+.goal-line strong{font-size:10px;color:#44e2b8}
+
+.progress{height:6px;background:#293252;border-radius:20px;overflow:hidden;margin-top:7px}
+.progress span{height:100%;display:block;background:linear-gradient(90deg,#4ccde8,#27e1b4);border-radius:20px;box-shadow:0 0 12px #2ce0b588}
+.progress.big{height:9px}
+.progress span.over{background:linear-gradient(90deg,#ff547c,#ff9d67)}
+
+.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:10px}
+th{text-align:right;color:#7f8cad;font-weight:500;padding:13px;border-bottom:1px solid #273052}
+td{padding:13px;border-bottom:1px solid #202744;color:#cbd3ee}
+tr:hover td{background:#171f40}
+.tag{padding:5px 9px;border-radius:20px;font-size:9px;white-space:nowrap}
+.tag.income{background:#123b39;color:#3ce3b9}
+.tag.expense{background:#42233c;color:#ff79b2}
+.green-text{color:#3be1b2!important}
+.red-text{color:#ff679e!important}
+
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.form-grid label,.panel label,.login-box label{display:block;font-size:10px;color:#aab6d5}
+.form-grid input,.form-grid select,.panel input,.panel select,.login-box input,.form-grid textarea,.panel textarea{width:100%;background:#0b1128;border:1px solid #2b345a;border-radius:10px;padding:12px;color:white;font:inherit;font-size:11px;margin-top:7px;outline:none}
+.form-grid input:focus,.panel input:focus,.form-grid textarea:focus{border-color:#9065ff;box-shadow:0 0 0 3px #8b4dff22}
+.form-grid button{align-self:end}
+.tip{display:flex;gap:13px;margin:17px 0}
+.tip>b{width:35px;height:35px;border-radius:11px;background:#252c54;color:#ad91ff;display:grid;place-items:center;flex-shrink:0}
+.tip strong{font-size:11px}
+.tip p{font-size:10px;color:#8e9abb;line-height:1.8}
+.tip small{color:#8e9abb;font-size:9px}
+
+.budget-grid,.goal-grid,.account-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.budget-card,.goal-card{background:linear-gradient(145deg,#182044,#11162e);border:1px solid var(--border);border-radius:17px;padding:20px}
+.budget-top,.goal-card-head,.account-head{display:flex;justify-content:space-between;align-items:center}
+.budget-symbol{width:39px;height:39px;background:#282c58;border-radius:12px;display:grid;place-items:center;color:#a88aff}
+.budget-card h3,.goal-card h3{margin:15px 0 6px}
+.budget-card small,.goal-card small{color:#8e9abb;font-size:9px}
+.budget-bottom{display:flex;justify-content:space-between;font-size:10px;margin-top:10px}
+.budget-bottom b{color:#a88aff}
+.budget-bottom span{color:#8794b5}
+.delete{background:#351f3a;border:1px solid #59314c;color:#ff85a9;border-radius:8px;padding:6px 9px;font:inherit;font-size:9px;cursor:pointer}
+.goal-amount{font-size:24px;color:#f2f4ff;margin-top:20px}
+.goal-amount small{font-size:10px}
+.goal-card p{font-size:10px;color:#8f9cbd}
+.deposit-form{display:flex;gap:8px;margin-top:18px}
+.deposit-form input{flex:1;min-width:0}
+.deposit-form button{white-space:nowrap}
+.goal-motivation,.habit-motivation{background:radial-gradient(circle at 90% 20%,#2d285e,#141a36 65%)}
+.goal-motivation h2,.habit-motivation h2{font-size:24px;line-height:1.6}
+.goal-motivation p,.habit-motivation p{font-size:11px;color:#9da9c9;line-height:2}
+
+.habit-list{display:grid;gap:9px}
+.habit-item{display:flex;align-items:center;gap:12px;padding:12px;background:#151d3b;border:1px solid #252e51;border-radius:12px}
+.habit-item span{flex:1;font-size:11px}
+.habit-item small{font-size:9px;color:#8e9abb}
+.completed{color:#7d8bae;text-decoration:line-through}
+.check{width:25px;height:25px;border:1px solid #59658c;border-radius:8px;background:#10172f;color:white;cursor:pointer}
+.check.checked{background:#20cda8;border-color:#20cda8}
+
+.account-card{padding:22px;border-radius:19px;border:1px solid #4b5293;background:linear-gradient(135deg,#364c9b,#32236d,#151b3d);min-height:200px;box-shadow:0 14px 35px #0002}
+.account-card.green{background:linear-gradient(135deg,#166c66,#143c4b,#121a35)}
+.account-card.blue{background:linear-gradient(135deg,#2767a2,#37317c,#151b3d)}
+.account-head{font-size:9px;letter-spacing:1px;color:#c4caff}
+.account-symbol{font-size:26px;margin:20px 0 8px}
+.account-card h3{margin:0;font-size:13px}
+.account-card strong{font-size:22px;display:block;margin:10px 0}
+.account-card strong small{font-size:9px}
+.card-bottom{font-size:10px;letter-spacing:2px;color:#bec8ff}
+.wallet-total{background:radial-gradient(circle at 90% 10%,#343477,#151b36)}
+.wallet-total h2{font-size:30px}
+.wallet-total h2 small{font-size:10px}
+.wallet-total p{font-size:10px;color:#9ba8c9}
+
+.assistant-layout{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.ai-hero{background:radial-gradient(circle at 75% 15%,#34356d,#131a37 65%);min-height:350px;position:relative;overflow:hidden}
+.ai-hero h2{font-size:28px;line-height:1.6}
+.ai-hero em{font-style:normal;color:#ad8cff}
+.ai-hero p{max-width:420px;color:#9eabca;font-size:11px;line-height:2}
+.ai-orb{width:80px;height:80px;border-radius:25px;background:linear-gradient(135deg,#4ed8ed,#7350f5);display:grid;place-items:center;font-size:40px;box-shadow:0 0 45px #7c54ff66;margin-bottom:20px;animation:float 4s infinite}
+.quick-prompts{display:flex;flex-wrap:wrap;gap:8px;margin-top:25px}
+.quick-prompts button{background:#242b50;border:1px solid #424b79;color:#c8ceef;border-radius:9px;padding:8px 11px;font:inherit;font-size:9px;cursor:pointer}
+.answer{background:#1c2850;border:1px solid #6456ba;border-radius:13px;padding:16px;margin-top:20px}
+.answer span{font-size:10px;color:#b8a0ff}
+.answer p{font-size:11px;line-height:2;color:#d4dcf8}
+.mini-finance{display:flex;gap:25px;margin-top:20px;padding:15px;background:#151e3c;border-radius:12px}
+.mini-finance small,.mini-finance b{display:block;font-size:10px}
+.mini-finance small{color:#8997b8;margin-bottom:5px}
+.inline-form{display:flex;gap:7px}
+.inline-form select{background:#111831;color:white;border:1px solid var(--border);border-radius:8px;padding:7px;font:inherit;font-size:9px}
+.note{font-size:10px;color:#7483a5;margin-top:18px}
+.empty{color:#8290b2;font-size:11px;padding:20px}
+
+.toast{position:fixed;top:20px;left:20px;z-index:99;background:#202d54;border:1px solid #6f5ee9;padding:12px 20px;border-radius:12px;font-size:11px;box-shadow:0 10px 30px #0008;animation:fadeup .3s}
+.toast div+div{margin-top:6px}
+
+.login-page{min-height:100vh;max-width:1200px;margin:auto;padding:35px;display:grid;grid-template-columns:1.1fr 1fr;gap:30px;align-items:center}
+.login-art{min-height:620px;border-radius:28px;padding:40px;background:linear-gradient(145deg,#101633,#151b49);border:1px solid var(--border);position:relative;overflow:hidden}
+.login-art h1{font-size:40px;line-height:1.6;margin-top:100px}
+.login-art p{font-size:12px;color:#a2afd0;line-height:2;max-width:400px}
+.login-orbit{position:absolute;bottom:-80px;left:50px;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle,#4b42bd,#121633 70%);display:grid;place-items:center;font-size:90px;color:#aaa1ff}
+.login-orbit span{position:absolute;font-size:30px;top:45px;right:30px}
+.login-box{max-width:470px;width:100%;margin:auto;background:#111731;border:1px solid var(--border);border-radius:25px;padding:35px;box-shadow:0 20px 60px #0004}
+.login-box h2{font-size:24px}
+.login-box p{font-size:11px;color:#8492b2}
+.login-box label{margin:15px 0}
+.demo{background:#1a2243;border-radius:10px;padding:12px;font-size:10px;color:#9da9ca;margin-top:15px;line-height:2}
+.login-box hr{border:0;border-top:1px solid var(--border);margin:22px 0}
+.login-box h3{font-size:13px}
+
+footer{display:flex;justify-content:space-between;color:#637092;font-size:9px;padding:20px 0}
+footer span{color:#8f9abb}
+
+@keyframes fadeup{from{opacity:0;transform:translateY(13px)}to{opacity:1;transform:translateY(0)}}
+@keyframes float{0%,100%{transform:translateY(0) rotate(-7deg)}50%{transform:translateY(-10px) rotate(-4deg)}}
+
+@media(max-width:1200px){
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .budget-grid,.goal-grid,.account-grid{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:900px){
+  .sidebar{width:72px;padding:20px 7px;overflow-y:auto}
+  .brand{padding:0 5px 25px}
+  .brand>span:last-child,.sidebar nav a span,.nav-title,.side-card,.side-footer{display:none}
+  .sidebar nav a{justify-content:center;font-size:19px;padding:13px 5px}
+  .main{width:calc(100% - 72px);padding:18px}
+  .two-col,.assistant-layout{grid-template-columns:1fr}
+  .hero-visual{display:none}
+  .hero h2{font-size:25px}
+  .login-page{grid-template-columns:1fr;padding:15px}
+  .login-art{min-height:300px}
+  .login-art h1{margin-top:40px;font-size:30px}
+  .login-orbit{width:150px;height:150px;bottom:-50px}
+}
+@media(max-width:550px){
+  .stats,.compact{grid-template-columns:1fr}
+  .budget-grid,.goal-grid,.account-grid{grid-template-columns:1fr}
+  .main{padding:12px}
+  .topbar h1{font-size:22px}
+  .hero{padding:20px}
+  .hero h2{font-size:22px}
+  .panel{padding:15px}
+  .form-grid{grid-template-columns:1fr}
+  .deposit-form{flex-direction:column}
+  .login-box{padding:22px}
+}
