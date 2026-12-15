@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="shell">
+  {% include '_sidebar.html' %}
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <span class="kicker">INBOX / NOTIFICATIONS</span>
+        <h1>اعلان‌ها</h1>
+        <p>هشدارها، یادآورها و پیام‌های سامانه.</p>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div class="panel-head"><h3>آخرین اعلان‌ها</h3><span class="pill">{{ rows|length|fa }} مورد</span></div>
+      {% for n in rows %}
+        <article class="tip" style="{{'opacity:.65' if n.is_read else ''}}">
+          <b>{{ '⚠' if n.kind=='warning' else ('✦' if n.kind=='info' else '🔔') }}</b>
+          <div style="flex:1">
+            <strong>{{ n.title }}</strong>
+            <small>{{ n.created|jalali }}</small>
+            {% if n.body %}<p>{{ n.body }}</p>{% endif %}
+            {% if n.link %}<a href="{{ n.link }}" class="button soft small">رفتن ↗</a>{% endif %}
+          </div>
+        </article>
+      {% else %}
+        <p class="empty">اعلانی نداری.</p>
+      {% endfor %}
+    </section>
+  </main>
+</div>
+{% endblock %}

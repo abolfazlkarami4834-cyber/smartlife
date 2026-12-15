@@ -1,0 +1,40 @@
+<aside class="sidebar">
+  <a class="brand" href="/"><span class="logo">S</span><span><b>SmartLife</b><small>PERSONAL FINANCE</small></span></a>
+
+  <div class="nav-title">فضای شخصی</div>
+  <nav>
+    <a href="/" class="{{'active' if active=='dashboard' else ''}}">◈ <span>داشبورد اصلی</span></a>
+    <a href="/transactions" class="{{'active' if active=='transactions' else ''}}">↔ <span>درآمد و هزینه‌ها</span></a>
+    <a href="/budgets" class="{{'active' if active=='budgets' else ''}}">▤ <span>بودجه‌بندی</span></a>
+    <a href="/goals" class="{{'active' if active=='goals' else ''}}">◎ <span>اهداف پس‌انداز</span></a>
+    <a href="/accounts" class="{{'active' if active=='accounts' else ''}}">▣ <span>حساب‌ها و کیف پول</span></a>
+    <a href="/habits" class="{{'active' if active=='habits' else ''}}">✧ <span>عادت‌های مالی</span></a>
+    <a href="/reports" class="{{'active' if active=='reports' else ''}}">▥ <span>گزارش و تحلیل</span></a>
+    <a href="/recurring" class="{{'active' if active=='recurring' else ''}}">⟳ <span>پرداخت‌های دوره‌ای</span></a>
+    <a href="/debts" class="{{'active' if active=='debts' else ''}}">⇄ <span>بدهی و طلب</span></a>
+    <a href="/subscriptions" class="{{'active' if active=='subscriptions' else ''}}">◷ <span>اشتراک‌ها و تمدیدها</span></a>
+    <a href="/planner" class="{{'active' if active=='planner' else ''}}">◉ <span>برنامه‌ریز مالی</span></a>
+    <a href="/challenges" class="{{'active' if active=='challenges' else ''}}">✧ <span>چالش‌های پس‌انداز</span></a>
+    <a href="/notes" class="{{'active' if active=='notes' else ''}}">▤ <span>دفترچه مالی</span></a>
+    <a href="/categories" class="{{'active' if active=='categories' else ''}}">▦ <span>دسته‌بندی‌ها</span></a>
+    <a href="/income-sources" class="{{'active' if active=='income_sources' else ''}}">₪ <span>منابع درآمد</span></a>
+    <a href="/loans" class="{{'active' if active=='loans' else ''}}">⌂ <span>وام‌ها و اقساط</span></a>
+    <a href="/bills" class="{{'active' if active=='bills' else ''}}">▤ <span>قبوض و سررسیدها</span></a>
+    <a href="/emergency-fund" class="{{'active' if active=='emergency_fund' else ''}}">⛨ <span>پس‌انداز اضطراری</span></a>
+    <a href="/net-worth" class="{{'active' if active=='net_worth' else ''}}">↗ <span>خالص ارزش دارایی</span></a>
+    <a href="/notifications" class="{{'active' if active=='notifications' else ''}}">
+      🔔 <span>اعلان‌ها{% if unread_count %} ({{ unread_count|fa }}){% endif %}</span>
+    </a>
+    <a href="/assistant" class="{{'active' if active=='assistant' else ''}}">✦ <span>دستیار هوشمند</span></a>
+    <a href="/support" class="{{'active' if active=='support' else ''}}">✦ <span>ارتباط با پشتیبانی</span></a>
+
+    {% if user and user.role == 'admin' %}
+      <div class="nav-title">مدیریت سامانه</div>
+      <a href="/admin" class="{{'active' if active=='admin' else ''}}">⚙ <span>پنل ادمین</span></a>
+      <a href="/admin/audit" class="{{'active' if active=='admin_audit' else ''}}">◷ <span>گزارش فعالیت مدیر</span></a>
+    {% endif %}
+  </nav>
+
+  <div class="side-card"><span>✦ Smart tip</span><p>مدیریت پول یعنی ساختن آرامش برای آینده.</p></div>
+  <div class="side-footer"><span>● حساب امن و فعال</span><a href="/logout">خروج ↗</a></div>
+</aside>

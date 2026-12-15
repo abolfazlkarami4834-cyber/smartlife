@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="shell">
+  {% include '_sidebar.html' %}
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <span class="kicker">SMARTLIFE / PERSONAL TOOLS</span>
+        <h1>{{feature_title}} <span>✦</span></h1>
+        <p>{{feature_description}}</p>
+      </div>
+      <span class="pill purple">ابزار شخصی</span>
+    </header>
+
+    <section class="two-col">
+      <article class="panel">
+        <div class="panel-head">
+          <h3>افزودن مورد جدید</h3>
+          <span class="pill purple">ثبت اطلاعات</span>
+        </div>
+        <form method="post" action="{{form_action}}" class="form-grid">
+          {% for label, name in feature_fields %}
+            <label>{{label}}
+              {% if name == 'body' %}
+                <textarea name="{{name}}" rows="4" required placeholder="جزئیات را بنویس..."></textarea>
+              {% elif name in ['due_date', 'next_date'] %}
+                <input type="date" name="{{name}}">
+              {% elif name == 'kind' %}
+                {% if feature_kind == 'debts' %}
+                  <select name="kind" required>
+                    <option value="owed_to_me">طلب من</option>
+                    <option value="i_owe">بدهی من</option>
+                  </select>
+                {% else %}
+                  <select name="kind" required>
+                    <option value="expense">هزینه</option>
+                    <option value="income">درآمد</option>
+                  </select>
+                {% endif %}
+              {% elif name == 'period' %}
+                <select name="period">
+                  <option>ماهانه</option>
+                  <option>سالانه</option>
+                  <option>هفتگی</option>
+                </select>
+              {% elif name in ['amount', 'goal_amount', 'days', 'due_day'] %}
+                <input type="number" name="{{name}}" min="1" required>
+              {% else %}
+                <input name="{{name}}" required>
+              {% endif %}
+            </label>
+          {% endfor %}
+          <button class="button">＋ ثبت و ذخیره</button>
+        </form>
+      </article>
+
+      <article class="panel">
+        <span class="kicker">SMART INSIGHT</span>
+        <h2>مدیریت جزئیات،<br><em>تصمیم بهتر.</em></h2>
+        <p>این بخش به حساب شخصی تو متصل است. اطلاعاتی که ثبت می‌کنی فقط در فضای حساب خودت نمایش داده می‌شود.</p>
+        <div class="tip"><b>✦</b><div><strong>پیشنهاد کاربردی</strong><p>هر هفته اطلاعات را مرور کن و موارد تمام‌شده یا غیرضروری را به‌روز نگه دار.</p></div></div>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h3>فهرست ثبت‌شده‌ها</h3>
+          <small>موارد ذخیره‌شده در حساب تو</small>
+        </div>
+        <span class="pill">{{feature_records|length}} مورد</span>
+      </div>
+
+      {% for r in feature_records %}
+        <article class="tip">
+          <b>◈</b>
+          <div style="flex:1">
+            <strong>
+              {% if r.title is defined %}{{r.title}}{% endif %}
+              {% if r.person is defined %} · {{r.person}}{% endif %}
+            </strong>
+            <small>
+              {% if r.amount is defined %}{{'{:,}'.format(r.amount)}} تومان{% endif %}
+              {% if r.category is defined %} · {{r.category}}{% endif %}
+              {% if r.due_day is defined %} · روز {{r.due_day}} ماه{% endif %}
+              {% if r.period is defined %} · {{r.period}}{% endif %}
+              {% if r.next_date is defined and r.next_date %} · تمدید {{r.next_date}}{% endif %}
+              {% if r.days is defined %} · {{r.days}} روز{% endif %}
+              {% if r.goal_amount is defined %} · هدف {{'{:,}'.format(r.goal_amount)}} تومان{% endif %}
+              {% if r.due_date is defined and r.due_date %} · موعد {{r.due_date}}{% endif %}
+              {% if r.created is defined %} · {{r.created}}{% endif %}
+            </small>
+
+            {% if r.body is defined %}<p>{{r.body}}</p>{% endif %}
+
+            {% if r.kind is defined %}
+              <span class="tag {{'income' if r.kind in ['income','owed_to_me'] else 'expense'}}">
+                {{'درآمد / طلب' if r.kind in ['income','owed_to_me'] else 'هزینه / بدهی'}}
+              </span>
+            {% endif %}
+
+            {% if delete_url_base is defined and r.id is defined %}
+              <form method="post" action="{{delete_url_base}}/{{r.id}}/delete" style="display:inline;margin-right:8px"
+                    onsubmit="return confirm('این مورد حذف شود؟')">
+                <button class="delete">حذف</button>
+              </form>
+            {% endif %}
+          </div>
+        </article>
+      {% else %}
+        <p class="empty">هنوز موردی ثبت نکردی. از فرم بالا شروع کن.</p>
+      {% endfor %}
+    </section>
+
+    <footer>SmartLife © 2026 <span>همه ابزارهای مالی در یک فضای شخصی ✦</span></footer>
+  </main>
+</div>
+{% endblock %}

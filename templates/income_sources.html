@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="shell">
+  {% include '_sidebar.html' %}
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <span class="kicker">INCOME / SOURCES</span>
+        <h1>منابع درآمد</h1>
+        <p>درآمدت از کجاهاست؟ حقوق، فریلنس، اجاره، سود بانکی و...</p>
+      </div>
+    </header>
+
+    <section class="stats">
+      <article class="stat">
+        <small>مجموع درآمد ماهانه‌ی تخمینی</small>
+        <h2 class="green-text">{{ total_monthly|money }} <small>تومان</small></h2>
+      </article>
+      <article class="stat">
+        <small>تعداد منابع فعال</small>
+        <h2>{{ rows|selectattr('active')|list|length|fa }}</h2>
+      </article>
+      <article class="stat">
+        <small>مجموع منابع</small>
+        <h2>{{ rows|length|fa }}</h2>
+      </article>
+    </section>
+
+    <section class="two-col">
+      <article class="panel">
+        <h3>افزودن منبع درآمد</h3>
+        <form method="post" class="form-grid">
+          <label>نام منبع<input name="name" required placeholder="مثلاً حقوق ماهانه"></label>
+          <label>مبلغ (تومان)<input name="amount" type="number" min="1" required></label>
+          <label>دوره
+            <select name="frequency">
+              <option value="monthly">ماهانه</option>
+              <option value="weekly">هفتگی</option>
+              <option value="yearly">سالانه</option>
+            </select>
+          </label>
+          <label>یادداشت<input name="note" placeholder="اختیاری"></label>
+          <button class="button">＋ افزودن</button>
+        </form>
+      </article>
+      <article class="panel">
+        <span class="kicker">SMART TIP</span>
+        <h2>تنوع درآمد،<br><em>امنیت مالی.</em></h2>
+        <p>اگر فقط یک منبع درآمد داری، با از دست دادن آن کل درآمدت قطع می‌شود. داشتن ۲-۳ منبع درآمدی، ریسک را کم می‌کند.</p>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h3>منابع ثبت‌شده</h3><span class="pill">{{ rows|length|fa }} مورد</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>نام</th><th>مبلغ</th><th>دوره</th><th>یادداشت</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+          <tbody>
+            {% for r in rows %}
+              <tr>
+                <td><b>{{ r.name }}</b></td>
+                <td>{{ r.amount|money }} تومان</td>
+                <td>{{ {'monthly':'ماهانه','weekly':'هفتگی','yearly':'سالانه'}[r.frequency] }}</td>
+                <td>{{ r.note or '—' }}</td>
+                <td>
+                  {% if r.active %}<span class="tag income">فعال</span>
+                  {% else %}<span class="tag expense">غیرفعال</span>{% endif %}
+                </td>
+                <td>
+                  <form method="post" action="/income-sources/{{ r.id }}/toggle" style="display:inline">
+                    <button class="button soft small">{{ 'غیرفعال' if r.active else 'فعال' }}</button>
+                  </form>
+                  <form method="post" action="/income-sources/{{ r.id }}/delete" style="display:inline"
+                        onsubmit="return confirm('حذف شود؟')">
+                    <button class="delete">حذف</button>
+                  </form>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="6">هنوز منبع درآمدی ثبت نکردی.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+{% endblock %}

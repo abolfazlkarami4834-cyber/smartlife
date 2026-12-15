@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="shell">
+  {% include '_sidebar.html' %}
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <span class="kicker">NET WORTH / TREND</span>
+        <h1>خالص ارزش دارایی</h1>
+        <p>ثروت خالص = دارایی‌ها − بدهی‌ها. روند آن مهم‌ترین شاخص سلامت مالی است.</p>
+      </div>
+    </header>
+
+    <section class="stats">
+      <article class="stat">
+        <small>دارایی‌ها</small>
+        <h2 class="green-text">{{ current_assets|money }} <small>تومان</small></h2>
+      </article>
+      <article class="stat">
+        <small>بدهی‌ها</small>
+        <h2 class="red-text">{{ current_liabilities|money }} <small>تومان</small></h2>
+      </article>
+      <article class="stat">
+        <small>خالص ارزش دارایی</small>
+        <h2>{{ current_net|money }} <small>تومان</small></h2>
+      </article>
+      <article class="stat">
+        <small>تعداد اسنپ‌شات</small>
+        <h2>{{ rows|length|fa }}</h2>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h3>روند ۶ ماه اخیر</h3></div>
+      <canvas id="nwChart" height="130"
+              data-labels="{{ nw_labels|tojson }}"
+              data-values="{{ nw_values|tojson }}"></canvas>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h3>تاریخچه‌ی اسنپ‌شات‌ها</h3><span class="pill">{{ rows|length|fa }} مورد</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>تاریخ</th><th>دارایی</th><th>بدهی</th><th>خالص</th></tr></thead>
+          <tbody>
+            {% for r in rows %}
+              <tr>
+                <td>{{ r.snapshot_date|jalali }}</td>
+                <td class="green-text">{{ r.assets|money }}</td>
+                <td class="red-text">{{ r.liabilities|money }}</td>
+                <td><b>{{ r.net|money }}</b> تومان</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="4">هنوز اسنپ‌شاتی ثبت نشده.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+{% endblock %}

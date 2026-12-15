@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="shell">
+  {% include '_sidebar.html' %}
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <span class="kicker">PERSONAL FINANCE / OVERVIEW</span>
+        <h1>داشبورد مالی <span>✦</span></h1>
+        <p>سلام {{user.username}}، آماده‌ای یک قدم به آرامش مالی نزدیک‌تر بشی؟</p>
+      </div>
+      <div class="userchip">
+        <div class="avatar">{{user.username[0]|upper}}</div>
+        <span><b>{{user.username}}</b><small>حساب شخصی</small></span>
+      </div>
+    </header>
+
+    {% if alerts %}
+      <div class="panel" style="border-color:#ff679e;background:linear-gradient(145deg,#2a1730,#1a0f20)">
+        <div class="panel-head"><h3>⚠ هشدار بودجه</h3></div>
+        <ul>{% for a in alerts %}<li>{{ a }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+
+    <section class="hero">
+      <div>
+        <span class="pill purple">SMART FINANCE</span>
+        <h2>پولتو مدیریت کن،<br><em>آینده‌تو بساز.</em></h2>
+        <p>همه چیز درباره دخل‌وخرج، اهداف و عادت‌های مالی تو، یک‌جا و مرتب.</p>
+        <a class="button" href="/transactions">＋ ثبت تراکنش جدید</a>
+      </div>
+      <div class="hero-visual">
+        <div class="orbit o1"></div>
+        <div class="orbit o2"></div>
+        <div class="glass-card">
+          <span>SMART WALLET</span>
+          <b>◈</b>
+          <strong>{{ balance|money }} <small>تومان</small></strong>
+          <div>•••• &nbsp; •••• &nbsp; •••• &nbsp; 2048</div>
+        </div>
+        <div class="floatcoin">✦</div>
+      </div>
+    </section>
+
+    <section class="stats">
+      <article class="stat">
+        <span class="stat-icon cyan">↗</span>
+        <small>مجموع درآمد ثبت‌شده</small>
+        <h2>{{ income|money }} <small>تومان</small></h2>
+        <span class="status good">● جریان ورودی</span>
+      </article>
+      <article class="stat">
+        <span class="stat-icon rose">↘</span>
+        <small>مجموع هزینه ثبت‌شده</small>
+        <h2>{{ expense|money }} <small>تومان</small></h2>
+        <span class="status warn">● جریان خروجی</span>
+      </article>
+      <article class="stat">
+        <span class="stat-icon violet">◈</span>
+        <small>مانده حساب‌ها</small>
+        <h2>{{ balance|money }} <small>تومان</small></h2>
+        <span class="status good">● موجودی کلی</span>
+      </article>
+      <article class="stat">
+        <span class="stat-icon gold">◎</span>
+        <small>اهداف پس‌انداز</small>
+        <h2>{{ goals|length|fa }} <small>هدف فعال</small></h2>
+        <span class="status">✦ برنامه‌ریزی آینده</span>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h3>پس‌انداز اضطراری</h3>
+          <small>چند ماه هزینه‌ی ضروری‌ات را کنار گذاشته‌ای؟</small>
+        </div>
+        <a href="/emergency-fund">مدیریت ↗</a>
+      </div>
+      <div class="stats compact">
+        <article class="stat">
+          <small>مبلغ فعلی</small>
+          <h2 class="green-text">{{ ef.current_amount|money }} <small>تومان</small></h2>
+        </article>
+        <article class="stat">
+          <small>هدف</small>
+          <h2>{{ ef.target_amount|money }} <small>تومان</small></h2>
+        </article>
+        <article class="stat">
+          <small>پوشش فعلی</small>
+          <h2>{{ ef.covered_months|fa }} <small>ماه</small></h2>
+        </article>
+      </div>
+      <div class="progress big" style="margin-top:15px"><span style="width:{{ ef.progress }}%"></span></div>
+    </section>
+
+    <section class="two-col">
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <h3>روند مالی ۶ ماه اخیر</h3>
+            <small>بر اساس تراکنش‌های واقعی شما</small>
+          </div>
+          <a href="/reports">گزارش کامل ↗</a>
+        </div>
+        <canvas id="dashChart" height="130"
+                data-labels="{{ monthly.labels|tojson }}"
+                data-income="{{ monthly.income|tojson }}"
+                data-expense="{{ monthly.expense|tojson }}"></canvas>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <h3>اهداف نزدیک تو</h3>
+            <small>قدم‌های کوچیک، نتیجه بزرگ</small>
+          </div>
+          <a href="/goals">همه اهداف ↗</a>
+        </div>
+        {% for g in goals[:3] %}
+          <div class="goal-line">
+            <div class="goal-emoji">◎</div>
+            <div class="goal-info">
+              <b>{{g.title}}</b>
+              <small>{{ g.saved|money }} از {{ g.target|money }} تومان</small>
+              <div class="progress"><span style="width:{{ [100,(g.saved/g.target*100)|round]|min }}%"></span></div>
+            </div>
+            <strong>{{ ((g.saved/g.target*100)|round)|fa }}٪</strong>
+          </div>
+        {% else %}
+          <p class="empty">هنوز هدفی نساختی.</p>
+        {% endfor %}
+        <a class="button soft full" href="/goals">＋ ساخت هدف مالی</a>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h3>آخرین تراکنش‌ها</h3>
+          <small>فعالیت‌های ثبت‌شده اخیر</small>
+        </div>
+        <a href="/transactions">مدیریت تراکنش‌ها ↗</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>عنوان</th><th>دسته‌بندی</th><th>تاریخ</th><th>نوع</th><th>مبلغ</th></tr>
+          </thead>
+          <tbody>
+            {% for t in tx %}
+              <tr>
+                <td>{{t.title}}</td>
+                <td>{{t.category}}</td>
+                <td>{{ t.tx_date|jalali }}</td>
+                <td><span class="tag {{t.kind}}">{{'درآمد' if t.kind=='income' else 'هزینه'}}</span></td>
+                <td class="{{'green-text' if t.kind=='income' else 'red-text'}}">
+                  {{ '+' if t.kind=='income' else '−' }}{{ t.amount|money }} تومان
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="5">تراکنشی ثبت نشده است.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>SmartLife © 2026 <span>مدیریت مالی هوشمند، زندگی آرام‌تر ✦</span></footer>
+  </main>
+</div>
+{% endblock %}

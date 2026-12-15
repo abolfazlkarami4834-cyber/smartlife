@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="shell">
+  {% include '_sidebar.html' %}
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <span class="kicker">DEBT / LOANS</span>
+        <h1>وام‌ها و اقساط</h1>
+        <p>وام‌ها، اقساط و پیش‌بینی تسویه را مدیریت کن.</p>
+      </div>
+    </header>
+
+    <section class="two-col">
+      <article class="panel">
+        <h3>ثبت وام جدید</h3>
+        <form method="post" class="form-grid">
+          <label>عنوان وام<input name="title" required placeholder="مثلاً وام مسکن"></label>
+          <label>مبلغ کل (تومان)<input name="principal" type="number" min="1" required></label>
+          <label>تعداد اقساط<input name="installments" type="number" min="1" required></label>
+          <label>مبلغ هر قسط<input name="installment_amount" type="number" min="1" required></label>
+          <label>نرخ سود سالانه (٪)<input name="interest_rate" type="number" step="0.1" min="0" value="0"></label>
+          <label>تاریخ شروع<input name="start_date" type="date" required></label>
+          <label style="grid-column:1/-1">یادداشت<input name="note" placeholder="اختیاری"></label>
+          <button class="button">＋ ثبت وام</button>
+        </form>
+      </article>
+      <article class="panel">
+        <span class="kicker">SMART TIP</span>
+        <h2>هر قسط،<br><em>یک قدم به آزادی.</em></h2>
+        <p>با ثبت هر پرداخت، تراکنش هزینه به‌طور خودکار ثبت می‌شود و پیشرفت تسویه را می‌بینی.</p>
+      </article>
+    </section>
+
+    {% for l in rows %}
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h3>{{ l.title }}</h3>
+            <small>مبلغ کل: {{ l.principal|money }} تومان · {{ l.installments|fa }} قسط</small>
+          </div>
+          <form method="post" action="/loans/{{ l.id }}/delete" onsubmit="return confirm('حذف شود؟')">
+            <button class="delete">حذف وام</button>
+          </form>
+        </div>
+
+        <div class="stats compact">
+          <article class="stat">
+            <small>پرداخت‌شده</small>
+            <h2 class="green-text">{{ l.paid_amount|money }}</h2>
+            <span class="status good">{{ l.paid_count|fa }} از {{ l.installments|fa }} قسط</span>
+          </article>
+          <article class="stat">
+            <small>مانده</small>
+            <h2 class="red-text">{{ l.remaining|money }}</h2>
+            <span class="status warn">باقی‌مانده</span>
+          </article>
+          <article class="stat">
+            <small>قسط بعدی</small>
+            <h2>{{ l.next_due|jalali if l.next_due else '—' }}</h2>
+            <span class="status">مبلغ: {{ l.installment_amount|money }} تومان</span>
+          </article>
+        </div>
+
+        <div class="progress big"><span style="width:{{ l.progress }}%"></span></div>
+        <div class="budget-bottom">
+          <b>{{ l.progress|fa }}٪ تسویه</b>
+          <span>مبلغ هر قسط: {{ l.installment_amount|money }} تومان</span>
+        </div>
+
+        {% if l.paid_count < l.installments %}
+          <form method="post" action="/loans/{{ l.id }}/pay" style="margin-top:15px">
+            <button class="button">＋ پرداخت قسط بعدی و ثبت تراکنش</button>
+          </form>
+        {% else %}
+          <p class="empty">🎉 این وام تسویه شده است.</p>
+        {% endif %}
+      </section>
+    {% else %}
+      <section class="panel"><p class="empty">هنوز وامی ثبت نکردی.</p></section>
+    {% endfor %}
+  </main>
+</div>
+{% endblock %}

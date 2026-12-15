@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="shell">
+  {% include '_sidebar.html' %}
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <span class="kicker">SAFETY / EMERGENCY FUND</span>
+        <h1>پس‌انداز اضطراری</h1>
+        <p>برای روزهای سخت: چند ماه هزینه‌ی ضروری‌ات را کنار گذاشته‌ای؟</p>
+      </div>
+    </header>
+
+    <section class="stats">
+      <article class="stat">
+        <small>مبلغ فعلی</small>
+        <h2 class="green-text">{{ status.current_amount|money }} <small>تومان</small></h2>
+      </article>
+      <article class="stat">
+        <small>هدف</small>
+        <h2>{{ status.target_amount|money }} <small>تومان</small></h2>
+        <span class="status">{{ status.target_months|fa }} ماه هزینه‌ی ضروری</span>
+      </article>
+      <article class="stat">
+        <small>ماه‌های پوشش‌داده‌شده</small>
+        <h2>{{ status.covered_months|fa }} <small>ماه</small></h2>
+      </article>
+      <article class="stat">
+        <small>پیشرفت</small>
+        <h2>{{ status.progress|fa }}٪</h2>
+        <div class="progress"><span style="width:{{ status.progress }}%"></span></div>
+      </article>
+    </section>
+
+    <section class="two-col">
+      <article class="panel">
+        <h3>تنظیم هدف</h3>
+        <form method="post" class="form-grid">
+          <input type="hidden" name="action" value="set">
+          <label>چند ماه هزینه‌ی ضروری؟
+            <input name="target_months" type="number" min="1" max="24" value="{{ status.target_months }}" required>
+          </label>
+          <button class="button">ذخیره هدف</button>
+        </form>
+        <p class="muted note">میانگین هزینه‌ی ماهانه‌ی شما: {{ status.avg_expense|money }} تومان</p>
+      </article>
+
+      <article class="panel">
+        <h3>واریز / برداشت</h3>
+        <form method="post" class="form-grid">
+          <input type="hidden" name="action" value="deposit">
+          <label>مبلغ واریز (تومان)<input name="amount" type="number" min="1" required></label>
+          <button class="button">＋ واریز</button>
+        </form>
+        <form method="post" class="form-grid" style="margin-top:12px">
+          <input type="hidden" name="action" value="withdraw">
+          <label>مبلغ برداشت (تومان)<input name="amount" type="number" min="1" required></label>
+          <button class="button soft">− برداشت</button>
+        </form>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h3>وضعیت شما</h3></div>
+      {% if status.covered_months >= status.target_months %}
+        <div class="tip"><b>✓</b><div><strong>آفرین! به هدف رسیدی.</strong><p>پس‌انداز اضطراری شما {{ status.covered_months|fa }} ماه هزینه را پوشش می‌دهد.</p></div></div>
+      {% else %}
+        <div class="tip"><b>⚠</b><div><strong>هنوز به هدف نرسیدی.</strong><p>برای رسیدن به {{ status.target_months|fa }} ماه پوشش، به {{ (status.target_amount - status.current_amount)|money }} تومان دیگر نیاز داری.</p></div></div>
+      {% endif %}
+      <p class="muted note">پس‌انداز اضطراری معمولاً ۳ تا ۶ ماه هزینه‌ی ضروری است. هدف توصیه‌شده: ۳ تا ۶ ماه.</p>
+    </section>
+  </main>
+</div>
+{% endblock %}

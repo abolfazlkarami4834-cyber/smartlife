@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="shell">
+  {% include '_sidebar.html' %}
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <span class="kicker">BILLS / DUE DATES</span>
+        <h1>قبوض و سررسیدها</h1>
+        <p>برق، آب، گاز، اینترنت، شارژ و اجاره — همه را یک‌جا مدیریت کن.</p>
+      </div>
+    </header>
+
+    <section class="two-col">
+      <article class="panel">
+        <h3>افزودن قبض</h3>
+        <form method="post" class="form-grid">
+          <label>عنوان<input name="title" required placeholder="مثلاً قبض برق"></label>
+          <label>دسته
+            <select name="category">
+              <option>قبوض</option>
+              <option>اجاره</option>
+              <option>اینترنت</option>
+              <option>شارژ</option>
+              <option>متفرقه</option>
+            </select>
+          </label>
+          <label>مبلغ (تومان)<input name="amount" type="number" min="1" required></label>
+          <label>تاریخ سررسید<input name="due_date" type="date" required></label>
+          <label style="grid-column:1/-1">
+            <input type="checkbox" name="recurring" checked> قبض تکرارشونده (ماهانه)
+          </label>
+          <label style="grid-column:1/-1">یادداشت<input name="note" placeholder="اختیاری"></label>
+          <button class="button">＋ افزودن قبض</button>
+        </form>
+      </article>
+      <article class="panel">
+        <span class="kicker">SMART TIP</span>
+        <h2>قبل از سررسید،<br><em>پرداخت کن.</em></h2>
+        <p>قبوض سررسیدشده و نزدیک‌به‌سررسید با رنگ مشخص نمایش داده می‌شوند و بهت اعلان می‌رسد.</p>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h3>قبوض ثبت‌شده</h3><span class="pill">{{ rows|length|fa }} مورد</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>عنوان</th><th>دسته</th><th>مبلغ</th><th>سررسید</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+          <tbody>
+            {% for b in rows %}
+              <tr>
+                <td><b>{{ b.title }}</b>{% if b.note %}<br><small>{{ b.note }}</small>{% endif %}</td>
+                <td>{{ b.category }}</td>
+                <td>{{ b.amount|money }} تومان</td>
+                <td>{{ b.due_date|jalali }}</td>
+                <td>
+                  {% if b.status == 'paid' %}
+                    <span class="tag income">پرداخت شد</span>
+                  {% elif b.is_overdue %}
+                    <span class="tag expense">سررسید گذشته</span>
+                  {% elif b.is_soon %}
+                    <span class="tag expense">نزدیک سررسید</span>
+                  {% else %}
+                    <span class="pill">در انتظار</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if b.status != 'paid' %}
+                    <form method="post" action="/bills/{{ b.id }}/pay" style="display:inline">
+                      <button class="button small">پرداخت شد ✓</button>
+                    </form>
+                  {% endif %}
+                  <form method="post" action="/bills/{{ b.id }}/delete" style="display:inline"
+                        onsubmit="return confirm('حذف شود؟')">
+                    <button class="delete">حذف</button>
+                  </form>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="6">هنوز قبضی ثبت نکردی.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+{% endblock %}

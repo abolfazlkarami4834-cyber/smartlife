@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="shell">
+  {% include '_sidebar.html' %}
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <span class="kicker">MONEY FLOW / EDIT</span>
+        <h1>ویرایش تراکنش</h1>
+        <p>تراکنش را اصلاح کن و ذخیره کن.</p>
+      </div>
+      <a class="button soft" href="/transactions">بازگشت به لیست</a>
+    </header>
+
+    <section class="panel">
+      <form method="post" class="form-grid">
+        <label>عنوان<input name="title" value="{{ t.title }}" required></label>
+        <label>دسته‌بندی
+          <select name="category">
+            {% for c in categories %}
+              <option {{'selected' if c.name==t.category else ''}}>{{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>مبلغ<input name="amount" type="number" min="1" value="{{ t.amount }}" required></label>
+        <label>نوع
+          <select name="kind">
+            <option value="expense" {{'selected' if t.kind=='expense' else ''}}>هزینه</option>
+            <option value="income" {{'selected' if t.kind=='income' else ''}}>درآمد</option>
+          </select>
+        </label>
+        <label>تاریخ<input name="tx_date" type="date" value="{{ t.tx_date }}"></label>
+        <label>یادداشت<input name="note" value="{{ t.note or '' }}"></label>
+        <button class="button">ذخیره تغییرات ✓</button>
+      </form>
+    </section>
+  </main>
+</div>
+{% endblock %}

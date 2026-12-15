@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="shell">
+  {% include '_sidebar.html' %}
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <span class="kicker">SMART ADVISOR / AI SPACE</span>
+        <h1>دستیار هوشمند مالی</h1>
+        <p>از اطلاعات ثبت‌شده‌ات برای گرفتن پیشنهادهای ساده مالی استفاده کن.</p>
+      </div>
+    </header>
+
+    <section class="assistant-layout">
+      <article class="panel ai-hero">
+        <div class="ai-orb">✦</div>
+        <span class="pill purple">SMARTLIFE ADVISOR</span>
+        <h2>سلام {{user.username}}،<br><em>چطور کمکت کنم؟</em></h2>
+        <p>این دستیار بر اساس جمع درآمد و هزینه‌های ثبت‌شده در حساب تو پاسخ می‌دهد. هنوز به مدل هوش مصنوعی خارجی متصل نیست.</p>
+        <div class="quick-prompts">
+          <button onclick="fillPrompt('چطور پس‌انداز کنم؟')">چطور پس‌انداز کنم؟</button>
+          <button onclick="fillPrompt('بودجه‌بندی را توضیح بده')">راهنمای بودجه</button>
+          <button onclick="fillPrompt('وضعیت هزینه‌هایم چطور است؟')">تحلیل وضعیت مالی</button>
+        </div>
+      </article>
+
+      <article class="panel">
+        <h3>پرسش از دستیار</h3>
+        <form method="post">
+          <label>سؤال یا موضوع
+            <input id="assistantPrompt" name="message" value="{{request.form.get('message','')}}" placeholder="مثلاً چطور هزینه‌هام رو کنترل کنم؟" required>
+          </label>
+          <button class="button">✦ دریافت پیشنهاد</button>
+        </form>
+
+        {% if answer %}
+          <div class="answer">
+            <span>پاسخ دستیار</span>
+            <p>{{answer}}</p>
+          </div>
+        {% endif %}
+
+        <div class="mini-finance">
+          <div><small>درآمد</small><b class="green-text">{{'{:,}'.format(income)}} تومان</b></div>
+          <div><small>هزینه</small><b class="red-text">{{'{:,}'.format(expense)}} تومان</b></div>
+        </div>
+      </article>
+    </section>
+
+    <p class="muted note">این بخش ابزار راهنمایی عمومی است، نه مشاوره سرمایه‌گذاری یا مالی حرفه‌ای.</p>
+  </main>
+</div>
+{% endblock %}

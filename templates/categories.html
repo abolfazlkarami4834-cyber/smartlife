@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="shell">
+  {% include '_sidebar.html' %}
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <span class="kicker">SETTINGS / CATEGORIES</span>
+        <h1>دسته‌بندی‌ها</h1>
+        <p>دسته‌های درآمد و هزینه‌ی خودت را تعریف کن.</p>
+      </div>
+    </header>
+
+    <section class="two-col">
+      <article class="panel">
+        <h3>افزودن دسته</h3>
+        <form method="post" class="form-grid">
+          <label>نام دسته<input name="name" required placeholder="مثلاً قسط وام"></label>
+          <label>نوع
+            <select name="kind">
+              <option value="expense">هزینه</option>
+              <option value="income">درآمد</option>
+            </select>
+          </label>
+          <button class="button">＋ افزودن</button>
+        </form>
+      </article>
+      <article class="panel">
+        <span class="kicker">SMART TIP</span>
+        <h2>دسته‌های دقیق‌تر،<br><em>گزارش‌های مفیدتر.</em></h2>
+        <p>وقتی دسته‌بندی‌ها را دقیق انتخاب کنی، می‌فهمی پولت دقیقاً کجا می‌رود.</p>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h3>لیست دسته‌ها</h3><span class="pill">{{ rows|length|fa }} دسته</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>نام</th><th>نوع</th><th>عملیات</th></tr></thead>
+          <tbody>
+            {% for r in rows %}
+              <tr>
+                <td>{{ r.name }}</td>
+                <td><span class="tag {{'income' if r.kind=='income' else 'expense'}}">{{ 'درآمد' if r.kind=='income' else 'هزینه' }}</span></td>
+                <td>
+                  <form method="post" action="/categories/{{ r.id }}/delete" style="display:inline"
+                        onsubmit="return confirm('حذف شود؟')">
+                    <button class="delete">حذف</button>
+                  </form>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="3">دسته‌ای نداری.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+{% endblock %}
