@@ -55,6 +55,34 @@ class SmartLifeTests(unittest.TestCase):
         self.assertEqual(series["income"][0], 100)
         self.assertEqual(series["expense"][-1], 300)
 
+    def test_monthly_series_query_uses_postgres_safe_alias(self):
+        class RecordingConnection:
+            def __init__(self):
+                self.statement = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return False
+
+            def execute(self, statement, params=()):
+                self.statement = statement
+
+                class Result:
+                    @staticmethod
+                    def fetchall():
+                        return []
+
+                return Result()
+
+        connection = PostgresConnection.__new__(PostgresConnection)
+        connection.connection = RecordingConnection()
+        from unittest.mock import patch
+        with patch("app.connect", return_value=connection):
+            monthly_series(self.uid)
+        self.assertIn("AS month_key", connection.connection.statement)
+
     def test_average_monthly_expense_uses_current_and_previous_months(self):
         with connect() as db:
             db.execute(

@@ -598,13 +598,13 @@ def monthly_series(uid):
     next_month = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
     with connect() as c:
         rows = c.execute(
-            """SELECT substr(tx_date,1,7) month, kind, SUM(amount) amount
+            """SELECT substr(tx_date,1,7) AS month_key, kind, SUM(amount) amount
                FROM transactions WHERE user_id=? AND tx_date>=? AND tx_date<?
                GROUP BY substr(tx_date,1,7), kind""",
             (uid, months[0] + "-01", next_month.isoformat()),
         ).fetchall()
         for r in rows:
-            key = r["month"]
+            key = r["month_key"]
             if key in income:
                 if r["kind"] == "income":
                     income[key] += r["amount"]
