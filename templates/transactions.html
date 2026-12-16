@@ -71,7 +71,7 @@
       <div class="panel-head">
         <div>
           <h3>دفتر کل تراکنش‌ها</h3>
-          <small>تعداد: {{ tx|length|fa }}</small>
+          <small>تعداد کل: {{ pagination.total|fa }} · نمایش {{ tx|length|fa }} مورد در این صفحه</small>
         </div>
         <a class="button soft" href="/transactions/export.csv">⬇ خروجی CSV</a>
       </div>
@@ -128,6 +128,13 @@
           </tbody>
         </table>
       </div>
+      {% if pagination.pages > 1 %}
+        <div class="panel-head" style="margin-top:15px">
+          {% if pagination.previous_url %}<a class="button soft" href="{{ pagination.previous_url }}">صفحهٔ قبل</a>{% else %}<span></span>{% endif %}
+          <small>صفحهٔ {{ pagination.page|fa }} از {{ pagination.pages|fa }}</small>
+          {% if pagination.next_url %}<a class="button soft" href="{{ pagination.next_url }}">صفحهٔ بعد</a>{% else %}<span></span>{% endif %}
+        </div>
+      {% endif %}
     </section>
   </main>
 </div>

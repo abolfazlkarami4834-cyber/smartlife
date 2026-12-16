@@ -1,4 +1,4 @@
-from flask import Flask, abort, render_template, request, redirect, url_for, session, flash, jsonify, Response
+from flask import Flask, abort, g, render_template, request, redirect, url_for, session, flash, jsonify, Response
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 from psycopg import IntegrityError as PostgresIntegrityError
@@ -181,6 +181,16 @@ def init_db():
             current_amount INTEGER DEFAULT 0,
             updated TEXT DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE INDEX IF NOT EXISTS idx_transactions_user_date
+            ON transactions(user_id, tx_date DESC, id DESC);
+        CREATE INDEX IF NOT EXISTS idx_transactions_user_kind_date
+            ON transactions(user_id, kind, tx_date);
+        CREATE INDEX IF NOT EXISTS idx_notifications_user_read_id
+            ON notifications(user_id, is_read, id DESC);
+        CREATE INDEX IF NOT EXISTS idx_bills_user_status_due
+            ON bills(user_id, status, due_date);
+        CREATE INDEX IF NOT EXISTS idx_recurring_user_active_day
+            ON recurring(user_id, active, due_day);
         """
         c.executescript(schema)
         cols = table_columns(c, "users")
@@ -228,11 +238,15 @@ def ensure_default_categories(uid):
 
 
 def user():
+    if hasattr(g, "current_user"):
+        return g.current_user
     if "uid" not in session:
+        g.current_user = None
         return None
     with connect() as c:
         row = c.execute("SELECT * FROM users WHERE id=?", (session["uid"],)).fetchone()
-        return dict(row) if row else None
+    g.current_user = dict(row) if row else None
+    return g.current_user
 
 
 def to_jalali(d):
@@ -396,8 +410,15 @@ def total_assets(uid):
     return acc + ef + goals
 
 
-def snapshot_net_worth(uid):
+def snapshot_net_worth(uid, refresh=True):
     today = date.today().isoformat()
+    with connect() as c:
+        exists = c.execute(
+            "SELECT id FROM net_worth_history WHERE user_id=? AND snapshot_date=?",
+            (uid, today),
+        ).fetchone()
+    if exists and not refresh:
+        return
     assets = total_assets(uid)
     liabilities = total_liabilities(uid)
     with connect() as c:
@@ -414,26 +435,21 @@ def snapshot_net_worth(uid):
 
 def avg_monthly_expense(uid, months=3):
     today = date.today()
-    months_list = []
-    for i in range(months):
-        y = today.year
-        m = today.month - i
-        while m <= 0:
-            m += 12
-            y -= 1
-        months_list.append(f"{y:04d}-{m:02d}")
-    total = 0
-    cnt = 0
+    year, month = today.year, today.month
+    for _ in range(max(months - 1, 0)):
+        month -= 1
+        if month == 0:
+            month = 12
+            year -= 1
+    start = date(year, month, 1)
+    next_month = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
     with connect() as c:
-        for mk in months_list:
-            row = c.execute(
-                "SELECT COALESCE(SUM(amount),0) n FROM transactions WHERE user_id=? AND kind='expense' AND tx_date LIKE ?",
-                (uid, mk + "%"),
-            ).fetchone()
-            s = row["n"] if row else 0
-            total += s
-            cnt += 1
-    return total // max(cnt, 1)
+        total = c.execute(
+            """SELECT COALESCE(SUM(amount),0) n FROM transactions
+               WHERE user_id=? AND kind='expense' AND tx_date>=? AND tx_date<?""",
+            (uid, start.isoformat(), next_month.isoformat()),
+        ).fetchone()["n"]
+    return total // max(months, 1)
 
 
 def emergency_fund_status(uid):
@@ -519,25 +535,52 @@ def login_required(f):
     return w
 
 
-def page_data():
+def page_data(include_recent_transactions=False, include_financial_totals=False, sections=()):
     u = user()
     uid = u["id"]
-    with connect() as c:
-        tx = c.execute("SELECT * FROM transactions WHERE user_id=? ORDER BY tx_date DESC,id DESC", (uid,)).fetchall()
-        goals = c.execute("SELECT * FROM goals WHERE user_id=?", (uid,)).fetchall()
-        budgets = c.execute("SELECT * FROM budgets WHERE user_id=?", (uid,)).fetchall()
-        habits = c.execute("SELECT * FROM habits WHERE user_id=?", (uid,)).fetchall()
-        accounts = c.execute("SELECT * FROM accounts WHERE user_id=?", (uid,)).fetchall()
-        income_sources = c.execute("SELECT * FROM income_sources WHERE user_id=? ORDER BY active DESC,name", (uid,)).fetchall()
-        loans = c.execute("SELECT * FROM loans WHERE user_id=? ORDER BY id DESC", (uid,)).fetchall()
-        bills = c.execute("SELECT * FROM bills WHERE user_id=? ORDER BY status,due_date", (uid,)).fetchall()
-    income = sum(x["amount"] for x in tx if x["kind"] == "income")
-    expense = sum(x["amount"] for x in tx if x["kind"] == "expense")
-    return dict(
-        user=u, tx=tx, goals=goals, budgets=budgets, habits=habits, accounts=accounts,
-        income_sources=income_sources, loans=loans, bills=bills,
-        income=income, expense=expense, balance=sum(a["balance"] for a in accounts),
-    )
+    data = {
+        "user": u,
+        "tx": [],
+        "goals": [],
+        "budgets": [],
+        "habits": [],
+        "accounts": [],
+        "income_sources": [],
+        "loans": [],
+        "bills": [],
+        "income": 0,
+        "expense": 0,
+        "balance": 0,
+    }
+    queries = {
+        "goals": "SELECT * FROM goals WHERE user_id=?",
+        "budgets": "SELECT * FROM budgets WHERE user_id=?",
+        "habits": "SELECT * FROM habits WHERE user_id=?",
+        "accounts": "SELECT * FROM accounts WHERE user_id=?",
+        "income_sources": "SELECT * FROM income_sources WHERE user_id=? ORDER BY active DESC,name",
+        "loans": "SELECT * FROM loans WHERE user_id=? ORDER BY id DESC",
+        "bills": "SELECT * FROM bills WHERE user_id=? ORDER BY status,due_date",
+    }
+    if include_financial_totals or include_recent_transactions or any(section in queries for section in sections):
+        with connect() as c:
+            if include_financial_totals:
+                data.update(c.execute(
+                    """SELECT
+                           COALESCE(SUM(CASE WHEN kind='income' THEN amount ELSE 0 END),0) income,
+                           COALESCE(SUM(CASE WHEN kind='expense' THEN amount ELSE 0 END),0) expense
+                       FROM transactions WHERE user_id=?""",
+                    (uid,),
+                ).fetchone())
+            if include_recent_transactions:
+                data["tx"] = c.execute(
+                    "SELECT * FROM transactions WHERE user_id=? ORDER BY tx_date DESC,id DESC LIMIT 5",
+                    (uid,),
+                ).fetchall()
+            for section in sections:
+                if section in queries:
+                    data[section] = c.execute(queries[section], (uid,)).fetchall()
+    data["balance"] = sum(account["balance"] for account in data["accounts"])
+    return data
 
 
 def monthly_series(uid):
@@ -552,13 +595,16 @@ def monthly_series(uid):
         months.append(f"{y:04d}-{m:02d}")
     income = {m: 0 for m in months}
     expense = {m: 0 for m in months}
+    next_month = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
     with connect() as c:
         rows = c.execute(
-            "SELECT kind, amount, tx_date FROM transactions WHERE user_id=? AND tx_date>=?",
-            (uid, months[0] + "-01"),
+            """SELECT substr(tx_date,1,7) month, kind, SUM(amount) amount
+               FROM transactions WHERE user_id=? AND tx_date>=? AND tx_date<?
+               GROUP BY substr(tx_date,1,7), kind""",
+            (uid, months[0] + "-01", next_month.isoformat()),
         ).fetchall()
         for r in rows:
-            key = r["tx_date"][:7]
+            key = r["month"]
             if key in income:
                 if r["kind"] == "income":
                     income[key] += r["amount"]
@@ -583,15 +629,24 @@ def dashboard():
     uid = user()["id"]
     run_due_recurring()
     generate_due_bills(uid)
-    snapshot_net_worth(uid)
-    d = page_data()
+    snapshot_net_worth(uid, refresh=False)
+    d = page_data(
+        include_recent_transactions=True,
+        include_financial_totals=True,
+        sections=("goals", "budgets", "accounts"),
+    )
     d["monthly"] = monthly_series(uid)
     d["ef"] = emergency_fund_status(uid)
-    month_prefix = date.today().strftime("%Y-%m")
-    spend = {}
-    for t in d["tx"]:
-        if t["kind"] == "expense" and (t["tx_date"] or "").startswith(month_prefix):
-            spend[t["category"]] = spend.get(t["category"], 0) + t["amount"]
+    today = date.today()
+    next_month = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
+    with connect() as c:
+        spend_rows = c.execute(
+            """SELECT category, SUM(amount) amount FROM transactions
+               WHERE user_id=? AND kind='expense' AND tx_date>=? AND tx_date<?
+               GROUP BY category""",
+            (uid, today.replace(day=1).isoformat(), next_month.isoformat()),
+        ).fetchall()
+    spend = {row["category"]: row["amount"] for row in spend_rows}
     alerts = []
     for b in d["budgets"]:
         used = spend.get(b["category"], 0)
@@ -601,7 +656,6 @@ def dashboard():
             limit_fa = to_persian_digits(f"{limit:,}")
             alerts.append(f"از بودجه‌ی «{b['category']}» عبور کرده‌ای: {used_fa} از {limit_fa} تومان.")
     d["alerts"] = alerts
-    d["tx"] = d["tx"][:5]
     return render_template("dashboard.html", **d)
 
 
@@ -690,29 +744,58 @@ def transactions():
     from_d = request.args.get("from", "")
     to_d = request.args.get("to", "")
     sql = "SELECT * FROM transactions WHERE user_id=?"
+    count_sql = "SELECT COUNT(*) total FROM transactions WHERE user_id=?"
     params = [uid]
+    count_params = [uid]
     if q:
-        sql += " AND (title LIKE ? OR note LIKE ?)"
+        condition = " AND (title LIKE ? OR note LIKE ?)"
+        sql += condition
+        count_sql += condition
         params += [f"%{q}%", f"%{q}%"]
+        count_params += [f"%{q}%", f"%{q}%"]
     if kind_f in ("income", "expense"):
         sql += " AND kind=?"
+        count_sql += " AND kind=?"
         params.append(kind_f)
+        count_params.append(kind_f)
     if cat_f:
         sql += " AND category=?"
+        count_sql += " AND category=?"
         params.append(cat_f)
+        count_params.append(cat_f)
     if from_d:
         sql += " AND tx_date>=?"
+        count_sql += " AND tx_date>=?"
         params.append(from_d)
+        count_params.append(from_d)
     if to_d:
         sql += " AND tx_date<=?"
+        count_sql += " AND tx_date<=?"
         params.append(to_d)
+        count_params.append(to_d)
+    try:
+        page = max(1, int(request.args.get("page", "1")))
+    except ValueError:
+        page = 1
+    per_page = 50
     sql += " ORDER BY tx_date DESC, id DESC"
     with connect() as c:
-        tx = c.execute(sql, params).fetchall()
+        total = c.execute(count_sql, count_params).fetchone()["total"]
+        pages = max(1, (total + per_page - 1) // per_page)
+        page = min(page, pages)
+        tx = c.execute(sql + " LIMIT ? OFFSET ?", (*params, per_page, (page - 1) * per_page)).fetchall()
 
-    d = page_data()
+    d = page_data(include_financial_totals=True, sections=("accounts",))
     d["tx"] = tx
     d["filters"] = dict(q=q, kind=kind_f, category=cat_f, from_=from_d, to=to_d)
+    query_args = request.args.to_dict()
+    d["pagination"] = dict(
+        page=page,
+        pages=pages,
+        total=total,
+        previous_url=url_for("transactions", **(query_args | {"page": page - 1})) if page > 1 else None,
+        next_url=url_for("transactions", **(query_args | {"page": page + 1})) if page < pages else None,
+    )
     return render_template("transactions.html", **d)
 
 
@@ -860,12 +943,17 @@ def budgets():
         except Exception:
             flash("اطلاعات بودجه معتبر نیست.")
         return redirect(url_for("budgets"))
-    d = page_data()
-    month_prefix = date.today().strftime("%Y-%m")
-    spend = {}
-    for t in d["tx"]:
-        if t["kind"] == "expense" and (t["tx_date"] or "").startswith(month_prefix):
-            spend[t["category"]] = spend.get(t["category"], 0) + t["amount"]
+    d = page_data(sections=("budgets",))
+    today = date.today()
+    next_month = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
+    with connect() as c:
+        rows = c.execute(
+            """SELECT category, SUM(amount) amount FROM transactions
+               WHERE user_id=? AND kind='expense' AND tx_date>=? AND tx_date<?
+               GROUP BY category""",
+            (user()["id"], today.replace(day=1).isoformat(), next_month.isoformat()),
+        ).fetchall()
+    spend = {row["category"]: row["amount"] for row in rows}
     d["spend"] = spend
     return render_template("budgets.html", **d)
 
@@ -896,7 +984,7 @@ def goals():
         except Exception:
             flash("اطلاعات هدف معتبر نیست.")
         return redirect(url_for("goals"))
-    return render_template("goals.html", **page_data())
+    return render_template("goals.html", **page_data(sections=("goals",)))
 
 
 @app.route("/goals/<int:item>/deposit", methods=["POST"])
@@ -940,7 +1028,7 @@ def habits():
                 c.execute("INSERT INTO habits(user_id,title) VALUES(?,?)", (user()["id"], title))
             flash("عادت اضافه شد.")
         return redirect(url_for("habits"))
-    return render_template("habits.html", **page_data())
+    return render_template("habits.html", **page_data(sections=("habits",)))
 
 
 @app.route("/habits/<int:item>/toggle", methods=["POST"])
@@ -976,7 +1064,7 @@ def accounts():
         except Exception:
             flash("اطلاعات حساب معتبر نیست.")
         return redirect(url_for("accounts"))
-    return render_template("accounts.html", **page_data())
+    return render_template("accounts.html", **page_data(sections=("accounts",)))
 
 
 @app.route("/accounts/<int:item>/delete", methods=["POST"])
@@ -1281,20 +1369,26 @@ def net_worth_page():
 @app.route("/reports")
 @login_required
 def reports():
-    d = page_data()
-    cats = {}
-    for t in d["tx"]:
-        if t["kind"] == "expense":
-            cats[t["category"]] = cats.get(t["category"], 0) + t["amount"]
-    d["categories"] = cats
-    d["monthly"] = monthly_series(user()["id"])
+    uid = user()["id"]
+    d = page_data(include_financial_totals=True)
+    with connect() as c:
+        rows = c.execute(
+            """SELECT category, SUM(amount) amount FROM transactions
+               WHERE user_id=? AND kind='expense' GROUP BY category ORDER BY amount DESC""",
+            (uid,),
+        ).fetchall()
+        d["transaction_count"] = c.execute(
+            "SELECT COUNT(*) total FROM transactions WHERE user_id=?", (uid,)
+        ).fetchone()["total"]
+    d["categories"] = {row["category"]: row["amount"] for row in rows}
+    d["monthly"] = monthly_series(uid)
     return render_template("reports.html", **d)
 
 
 @app.route("/assistant", methods=["GET", "POST"])
 @login_required
 def assistant():
-    d = page_data()
+    d = page_data(include_financial_totals=True)
     answer = None
     if request.method == "POST":
         msg = request.form.get("message", "").strip()
