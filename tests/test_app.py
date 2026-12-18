@@ -23,7 +23,7 @@ class SmartLifeTests(unittest.TestCase):
                 "recurring", "debts", "subscriptions", "notes", "challenges",
                 "user_settings", "audit_logs", "support_messages", "categories",
                 "notifications", "income_sources", "loans", "bills",
-                "net_worth_history", "emergency_fund",
+                "net_worth_history", "emergency_fund", "account_transfers", "debt_payments",
             ):
                 db.execute(f"DELETE FROM {table}")
             self.uid = db.execute(
@@ -206,6 +206,174 @@ class SmartLifeTests(unittest.TestCase):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
+
+    def test_partial_debt_payment_updates_balance_and_remaining_liability(self):
+        with connect() as db:
+            account_id = db.execute(
+                "INSERT INTO accounts(user_id,name,balance) VALUES(?,?,?)",
+                (self.uid, "wallet", 1000),
+            ).lastrowid
+            debt_id = db.execute(
+                "INSERT INTO debts(user_id,person,title,amount,kind) VALUES(?,?,?,?,?)",
+                (self.uid, "دوست", "قرض", 500, "i_owe"),
+            ).lastrowid
+        response = self.client.post(f"/debts/{debt_id}/pay", data={
+            "amount": "200",
+            "payment_date": date.today().isoformat(),
+            "account_id": str(account_id),
+        })
+        self.assertEqual(response.status_code, 302)
+        with connect() as db:
+            balance = db.execute(
+                "SELECT balance FROM accounts WHERE id=?", (account_id,)
+            ).fetchone()["balance"]
+            payment = db.execute(
+                "SELECT SUM(amount) paid FROM debt_payments WHERE debt_id=?", (debt_id,)
+            ).fetchone()["paid"]
+            liability = db.execute(
+                "SELECT liabilities FROM net_worth_history WHERE user_id=?", (self.uid,)
+            ).fetchone()["liabilities"]
+        self.assertEqual((balance, payment, liability), (800, 200, 300))
+
+    def test_net_worth_does_not_double_count_goal_and_emergency_allocations(self):
+        with connect() as db:
+            db.execute(
+                "INSERT INTO accounts(user_id,name,balance) VALUES(?,?,?)",
+                (self.uid, "wallet", 1000),
+            )
+            db.execute(
+                "INSERT INTO goals(user_id,title,target,saved) VALUES(?,?,?,?)",
+                (self.uid, "laptop", 500, 300),
+            )
+            db.execute(
+                "INSERT INTO emergency_fund(user_id,current_amount) VALUES(?,?)",
+                (self.uid, 200),
+            )
+        snapshot_net_worth(self.uid)
+        with connect() as db:
+            assets = db.execute(
+                "SELECT assets FROM net_worth_history WHERE user_id=?", (self.uid,)
+            ).fetchone()["assets"]
+        self.assertEqual(assets, 1000)
+
+    def test_reports_can_filter_transactions_by_account_and_date(self):
+        with connect() as db:
+            first = db.execute(
+                "INSERT INTO accounts(user_id,name,balance) VALUES(?,?,?)",
+                (self.uid, "first", 0),
+            ).lastrowid
+            second = db.execute(
+                "INSERT INTO accounts(user_id,name,balance) VALUES(?,?,?)",
+                (self.uid, "second", 0),
+            ).lastrowid
+            db.executemany(
+                """INSERT INTO transactions(user_id,title,category,amount,kind,tx_date,account_id)
+                   VALUES(?,?,?,?,?,?,?)""",
+                [
+                    (self.uid, "first income", "salary", 100, "income", date.today().isoformat(), first),
+                    (self.uid, "second income", "salary", 200, "income", date.today().isoformat(), second),
+                ],
+            )
+        response = self.client.get(
+            f"/reports?account_id={first}&from={date.today().isoformat()}&to={date.today().isoformat()}"
+        )
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn("100 تومان", html)
+        self.assertNotIn("second income", html)
+
+    def test_editing_transaction_switches_to_a_category_valid_for_new_kind(self):
+        with connect() as db:
+            db.execute(
+                "INSERT INTO categories(user_id,name,kind) VALUES(?,?,?)",
+                (self.uid, "خوراک", "expense"),
+            )
+            db.execute(
+                "INSERT INTO categories(user_id,name,kind) VALUES(?,?,?)",
+                (self.uid, "حقوق", "income"),
+            )
+            transaction_id = db.execute(
+                """INSERT INTO transactions(user_id,title,category,amount,kind,tx_date)
+                   VALUES(?,?,?,?,?,?)""",
+                (self.uid, "خرید", "خوراک", 100, "expense", date.today().isoformat()),
+            ).lastrowid
+        self.client.post(f"/transactions/{transaction_id}/edit", data={
+            "title": "دریافتی", "category": "خوراک", "amount": "100",
+            "kind": "income", "tx_date": date.today().isoformat(),
+        })
+        with connect() as db:
+            transaction = db.execute(
+                "SELECT category,kind FROM transactions WHERE id=?", (transaction_id,)
+            ).fetchone()
+        self.assertEqual(transaction["kind"], "income")
+        self.assertEqual(transaction["category"], "حقوق")
+
+    def test_internal_transfer_preserves_total_assets_and_is_not_income_or_expense(self):
+        with connect() as db:
+            first = db.execute(
+                "INSERT INTO accounts(user_id,name,balance) VALUES(?,?,?)",
+                (self.uid, "cash", 1000),
+            ).lastrowid
+            second = db.execute(
+                "INSERT INTO accounts(user_id,name,balance) VALUES(?,?,?)",
+                (self.uid, "bank", 500),
+            ).lastrowid
+
+        response = self.client.post("/accounts/transfer", data={
+            "from_account_id": str(first),
+            "to_account_id": str(second),
+            "amount": "300",
+            "transfer_date": date.today().isoformat(),
+            "note": "test",
+        })
+        self.assertEqual(response.status_code, 302)
+        with connect() as db:
+            balances = db.execute(
+                "SELECT SUM(balance) total FROM accounts WHERE user_id=?", (self.uid,)
+            ).fetchone()["total"]
+            first_balance = db.execute(
+                "SELECT balance FROM accounts WHERE id=?", (first,)
+            ).fetchone()["balance"]
+            second_balance = db.execute(
+                "SELECT balance FROM accounts WHERE id=?", (second,)
+            ).fetchone()["balance"]
+            transfer_count = db.execute(
+                "SELECT COUNT(*) n FROM account_transfers WHERE user_id=?", (self.uid,)
+            ).fetchone()["n"]
+            tx_count = db.execute(
+                "SELECT COUNT(*) n FROM transactions WHERE user_id=?", (self.uid,)
+            ).fetchone()["n"]
+        self.assertEqual((first_balance, second_balance, balances), (700, 800, 1500))
+        self.assertEqual(transfer_count, 1)
+        self.assertEqual(tx_count, 0)
+
+    def test_edit_transaction_can_move_it_to_another_owned_account(self):
+        with connect() as db:
+            first = db.execute(
+                "INSERT INTO accounts(user_id,name,balance) VALUES(?,?,?)",
+                (self.uid, "first", 90),
+            ).lastrowid
+            second = db.execute(
+                "INSERT INTO accounts(user_id,name,balance) VALUES(?,?,?)",
+                (self.uid, "second", 100),
+            ).lastrowid
+            transaction_id = db.execute(
+                """INSERT INTO transactions(user_id,title,category,amount,kind,tx_date,account_id)
+                   VALUES(?,?,?,?,?,?,?)""",
+                (self.uid, "old", "test", 10, "expense", date.today().isoformat(), first),
+            ).lastrowid
+
+        response = self.client.post(f"/transactions/{transaction_id}/edit", data={
+            "title": "updated", "category": "test", "amount": "25",
+            "kind": "income", "tx_date": date.today().isoformat(),
+            "account_id": str(second),
+        })
+        self.assertEqual(response.status_code, 302)
+        with connect() as db:
+            balances = db.execute(
+                "SELECT id,balance FROM accounts WHERE user_id=? ORDER BY id", (self.uid,)
+            ).fetchall()
+        self.assertEqual([row["balance"] for row in balances], [100, 125])
 
     def test_postgres_adapter_translates_placeholders_and_schema(self):
         class RecordingConnection:

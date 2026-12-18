@@ -7,6 +7,7 @@ from psycopg import connect as postgres_connect
 from psycopg.rows import dict_row
 import sqlite3, os, csv, io, secrets, re
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 app = Flask(__name__)
 PRODUCTION = os.environ.get("SMARTLIFE_ENV", "").lower() == "production"
@@ -32,6 +33,15 @@ if PRODUCTION and not DATABASE_URL:
     raise RuntimeError("DATABASE_URL must point to a persistent PostgreSQL database in production.")
 if not DATABASE_URL and DB != ":memory:":
     os.makedirs(os.path.dirname(os.path.abspath(DB)), exist_ok=True)
+
+
+
+APP_TIMEZONE = ZoneInfo(os.environ.get("SMARTLIFE_TIMEZONE", "Asia/Tehran"))
+
+
+def local_today():
+    return datetime.now(APP_TIMEZONE).date()
+
 
 DEFAULT_CATEGORIES = [
     ("خوراک", "expense"), ("خرید", "expense"), ("تفریح", "expense"),
@@ -115,8 +125,19 @@ def init_db():
         CREATE TABLE IF NOT EXISTS budgets(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, category TEXT NOT NULL, limit_amount INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS habits(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT NOT NULL, done INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS accounts(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, balance INTEGER NOT NULL, color TEXT DEFAULT 'violet');
+        CREATE TABLE IF NOT EXISTS account_transfers(
+            id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL,
+            from_account_id INTEGER NOT NULL, to_account_id INTEGER NOT NULL,
+            amount INTEGER NOT NULL, transfer_date TEXT NOT NULL,
+            note TEXT DEFAULT '', created TEXT DEFAULT CURRENT_TIMESTAMP
+        );
         CREATE TABLE IF NOT EXISTS recurring(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL,title TEXT NOT NULL,category TEXT NOT NULL,amount INTEGER NOT NULL,kind TEXT NOT NULL,due_day INTEGER NOT NULL,active INTEGER DEFAULT 1,last_run TEXT);
         CREATE TABLE IF NOT EXISTS debts(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL,person TEXT NOT NULL,title TEXT NOT NULL,amount INTEGER NOT NULL,kind TEXT NOT NULL,due_date TEXT,status TEXT DEFAULT 'open');
+        CREATE TABLE IF NOT EXISTS debt_payments(
+            id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, debt_id INTEGER NOT NULL,
+            amount INTEGER NOT NULL, payment_date TEXT NOT NULL, account_id INTEGER,
+            note TEXT DEFAULT '', created TEXT DEFAULT CURRENT_TIMESTAMP
+        );
         CREATE TABLE IF NOT EXISTS subscriptions(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL,title TEXT NOT NULL,amount INTEGER NOT NULL,period TEXT NOT NULL,next_date TEXT,active INTEGER DEFAULT 1);
         CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,created TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS challenges(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL,title TEXT NOT NULL,goal_amount INTEGER NOT NULL,progress INTEGER DEFAULT 0,days INTEGER NOT NULL,active INTEGER DEFAULT 1);
@@ -191,6 +212,10 @@ def init_db():
             ON bills(user_id, status, due_date);
         CREATE INDEX IF NOT EXISTS idx_recurring_user_active_day
             ON recurring(user_id, active, due_day);
+        CREATE INDEX IF NOT EXISTS idx_account_transfers_user_date
+            ON account_transfers(user_id, transfer_date DESC);
+        CREATE INDEX IF NOT EXISTS idx_debt_payments_user_debt
+            ON debt_payments(user_id, debt_id);
         """
         c.executescript(schema)
         cols = table_columns(c, "users")
@@ -227,14 +252,44 @@ def init_db():
 
 def ensure_default_categories(uid):
     with connect() as c:
-        n = c.execute("SELECT COUNT(*) n FROM categories WHERE user_id=?", (uid,)).fetchone()["n"]
-        if n == 0:
-            for name, kind in DEFAULT_CATEGORIES:
-                c.execute(
-                    """INSERT INTO categories(user_id,name,kind) VALUES(?,?,?)
-                       ON CONFLICT(user_id,name,kind) DO NOTHING""",
-                    (uid, name, kind),
-                )
+        # دسته‌های پیش‌فرض گم‌شده را اضافه می‌کنیم، بدون حذف دسته‌های سفارشی کاربر.
+        for name, kind in DEFAULT_CATEGORIES:
+            c.execute(
+                """INSERT INTO categories(user_id,name,kind) VALUES(?,?,?)
+                   ON CONFLICT(user_id,name,kind) DO NOTHING""",
+                (uid, name, kind),
+            )
+
+
+def normalize_transaction_category(uid, category, kind):
+    """دسته را با نوع تراکنش هماهنگ می‌کند و همیشه یک دسته معتبر برمی‌گرداند."""
+    category = (category or "").strip()
+    with connect() as c:
+        valid = c.execute(
+            "SELECT name FROM categories WHERE user_id=? AND name=? AND kind=?",
+            (uid, category, kind),
+        ).fetchone()
+        if valid:
+            return valid["name"]
+        replacement = c.execute(
+            "SELECT name FROM categories WHERE user_id=? AND kind=? ORDER BY name LIMIT 1",
+            (uid, kind),
+        ).fetchone()
+        if replacement:
+            return replacement["name"]
+        fallback = "متفرقه" if kind == "expense" else "درآمد جانبی"
+        c.execute(
+            "INSERT INTO categories(user_id,name,kind) VALUES(?,?,?) ON CONFLICT(user_id,name,kind) DO NOTHING",
+            (uid, fallback, kind),
+        )
+        return fallback
+
+
+def valid_iso_date(value):
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date().isoformat()
+    except (TypeError, ValueError):
+        raise ValueError("تاریخ نامعتبر است.")
 
 
 def user():
@@ -321,14 +376,45 @@ def inject_globals():
         "unread_notifications": notif,
         "unread_count": len(notif),
         "categories": cats,
+        "csrf_token": session.setdefault("_csrf_token", secrets.token_urlsafe(32)),
+        "today": local_today(),
     }
+
+
+@app.before_request
+def protect_state_changing_requests():
+    if request.method not in ("POST", "PUT", "PATCH", "DELETE") or app.config.get("TESTING"):
+        return None
+    expected = session.get("_csrf_token", "")
+    supplied = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token", "")
+    if not expected or not supplied or not secrets.compare_digest(expected, supplied):
+        abort(400, description="درخواست معتبر نیست؛ صفحه را تازه‌سازی و دوباره تلاش کنید.")
+    return None
+
+
+@app.after_request
+def add_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
+        "style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; "
+        "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; "
+        "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    )
+    return response
 
 
 def push_notification(uid, title, body="", kind="info", link=""):
     with connect() as c:
         c.execute(
-            "INSERT INTO notifications(user_id,title,body,kind,link) VALUES(?,?,?,?,?)",
-            (uid, title, body, kind, link),
+            """INSERT INTO notifications(user_id,title,body,kind,link,created)
+               VALUES(?,?,?,?,?,?)""",
+            (uid, title, body, kind, link,
+             datetime.now(APP_TIMEZONE).isoformat(timespec="seconds")),
         )
 
 
@@ -337,7 +423,7 @@ def maybe_notify_budget(uid, category):
         b = c.execute("SELECT * FROM budgets WHERE user_id=? AND category=?", (uid, category)).fetchone()
         if not b:
             return
-        month_prefix = date.today().strftime("%Y-%m")
+        month_prefix = local_today().strftime("%Y-%m")
         used = c.execute(
             "SELECT COALESCE(SUM(amount),0) n FROM transactions WHERE user_id=? AND category=? AND kind='expense' AND tx_date LIKE ?",
             (uid, category, month_prefix + "%"),
@@ -345,7 +431,7 @@ def maybe_notify_budget(uid, category):
         if used > b["limit_amount"]:
             already = c.execute(
                 "SELECT COUNT(*) n FROM notifications WHERE user_id=? AND title LIKE ? AND created LIKE ?",
-                (uid, f"عبور از بودجه {category}%", date.today().isoformat() + "%"),
+                (uid, f"عبور از بودجه {category}%", local_today().isoformat() + "%"),
             ).fetchone()["n"]
             if already == 0:
                 limit = b["limit_amount"]
@@ -364,6 +450,7 @@ def loan_schedule(loan):
         start = datetime.strptime(loan["start_date"], "%Y-%m-%d").date()
     except Exception:
         return []
+    import calendar
     out = []
     n = loan["installments"]
     for i in range(1, n + 1):
@@ -372,7 +459,7 @@ def loan_schedule(loan):
         while m > 12:
             m -= 12
             y += 1
-        d = min(start.day, 28)
+        d = min(start.day, calendar.monthrange(y, m)[1])
         out.append((i, f"{y:04d}-{m:02d}-{d:02d}", loan["installment_amount"]))
     return out
 
@@ -388,7 +475,16 @@ def loan_remaining(loan):
 def total_liabilities(uid):
     with connect() as c:
         debt_row = c.execute(
-            "SELECT COALESCE(SUM(amount),0) n FROM debts WHERE user_id=? AND kind='i_owe' AND status='open'",
+            """SELECT COALESCE(SUM(
+                   CASE WHEN d.amount-COALESCE(p.paid,0)>0
+                        THEN d.amount-COALESCE(p.paid,0) ELSE 0 END
+               ),0) n
+               FROM debts d
+               LEFT JOIN (
+                   SELECT debt_id, user_id, SUM(amount) paid
+                   FROM debt_payments GROUP BY debt_id, user_id
+               ) p ON p.debt_id=d.id AND p.user_id=d.user_id
+               WHERE d.user_id=? AND d.kind='i_owe' AND d.status='open'""",
             (uid,),
         ).fetchone()
         debt = debt_row["n"] if debt_row else 0
@@ -398,20 +494,29 @@ def total_liabilities(uid):
 
 
 def total_assets(uid):
+    # حساب‌ها منبع اصلی دارایی هستند. اهداف و صندوق اضطراری، برچسب/بخش‌بندی
+    # بخشی از همین پول‌اند و جداگانه جمع نمی‌شوند تا دارایی دوباره‌شماری نشود.
     with connect() as c:
-        acc_row = c.execute("SELECT COALESCE(SUM(balance),0) n FROM accounts WHERE user_id=?", (uid,)).fetchone()
-        acc = acc_row["n"] if acc_row else 0
-
-        ef_row = c.execute("SELECT COALESCE(current_amount,0) n FROM emergency_fund WHERE user_id=?", (uid,)).fetchone()
-        ef = ef_row["n"] if ef_row else 0
-
-        goals_row = c.execute("SELECT COALESCE(SUM(saved),0) n FROM goals WHERE user_id=?", (uid,)).fetchone()
-        goals = goals_row["n"] if goals_row else 0
-    return acc + ef + goals
+        row = c.execute(
+            """SELECT
+                 (SELECT COALESCE(SUM(balance),0) FROM accounts WHERE user_id=?) account_total,
+                 (SELECT COALESCE(SUM(
+                    CASE WHEN d.amount-COALESCE(p.paid,0)>0
+                         THEN d.amount-COALESCE(p.paid,0) ELSE 0 END
+                  ),0)
+                  FROM debts d
+                  LEFT JOIN (
+                    SELECT debt_id,user_id,SUM(amount) paid
+                    FROM debt_payments GROUP BY debt_id,user_id
+                  ) p ON p.debt_id=d.id AND p.user_id=d.user_id
+                  WHERE d.user_id=? AND d.kind='owed_to_me' AND d.status='open') receivables""",
+            (uid, uid),
+        ).fetchone()
+    return (row["account_total"] + row["receivables"]) if row else 0
 
 
 def snapshot_net_worth(uid, refresh=True):
-    today = date.today().isoformat()
+    today = local_today().isoformat()
     with connect() as c:
         exists = c.execute(
             "SELECT id FROM net_worth_history WHERE user_id=? AND snapshot_date=?",
@@ -434,7 +539,7 @@ def snapshot_net_worth(uid, refresh=True):
 
 
 def avg_monthly_expense(uid, months=3):
-    today = date.today()
+    today = local_today()
     year, month = today.year, today.month
     for _ in range(max(months - 1, 0)):
         month -= 1
@@ -471,59 +576,107 @@ def emergency_fund_status(uid):
 
 
 def generate_due_bills(uid):
-    today = date.today().isoformat()
+    today = local_today().isoformat()
+    pending_notifications = []
     with connect() as c:
         rows = c.execute(
             "SELECT * FROM bills WHERE user_id=? AND status='unpaid' AND due_date<=?",
             (uid, today),
         ).fetchall()
         for b in rows:
-            already_row = c.execute(
+            already = c.execute(
                 "SELECT COUNT(*) n FROM notifications WHERE user_id=? AND title=? AND created LIKE ?",
                 (uid, f"سررسید قبض: {b['title']}", today + "%"),
-            ).fetchone()
-            already = already_row["n"] if already_row else 0
+            ).fetchone()["n"]
             if already == 0:
-                amount_fa = to_persian_digits(f"{b['amount']:,}")
-                push_notification(
-                    uid,
-                    f"سررسید قبض: {b['title']}",
-                    f"قبض «{b['title']}» به مبلغ {amount_fa} تومان امروز یا قبل‌تر سررسید شده است.",
-                    "warning", "/bills",
-                )
+                pending_notifications.append(dict(b))
+    for bill in pending_notifications:
+        amount_fa = to_persian_digits(f"{bill['amount']:,}")
+        push_notification(
+            uid,
+            f"سررسید قبض: {bill['title']}",
+            f"قبض «{bill['title']}» به مبلغ {amount_fa} تومان امروز یا قبل‌تر سررسید شده است.",
+            "warning", "/bills",
+        )
 
 
 def run_due_recurring():
+    """اقلام دوره‌ای سررسیدشده را جبران می‌کند؛ هر دوره فقط یک بار ثبت می‌شود."""
     u = user()
     if not u:
         return
     uid = u["id"]
-    today = date.today()
-    month_key = today.strftime("%Y-%m")
+    today = local_today()
+    import calendar
+
+    created_items = []
     with connect() as c:
         rows = c.execute(
-            "SELECT * FROM recurring WHERE user_id=? AND active=1 AND due_day<=?",
-            (uid, today.day),
+            "SELECT * FROM recurring WHERE user_id=? AND active=1",
+            (uid,),
         ).fetchall()
         for r in rows:
-            if r["last_run"] and r["last_run"].startswith(month_key):
-                continue
-            tx_date = today.replace(day=min(r["due_day"], 28)).isoformat()
-            c.execute(
-                "INSERT INTO transactions(user_id,title,category,amount,kind,tx_date,note) VALUES(?,?,?,?,?,?,?)",
-                (uid, r["title"] + " (دوره‌ای)", r["category"], r["amount"], r["kind"], tx_date, "auto"),
-            )
-            c.execute("UPDATE recurring SET last_run=? WHERE id=?", (month_key, r["id"]))
-            amt_fa = to_persian_digits(f"{r['amount']:,}")
-            kind_fa = "درآمد" if r["kind"] == "income" else "هزینه"
-            push_notification(
-                uid,
-                f"تراکنش دوره‌ای ثبت شد: {r['title']}",
-                f"{amt_fa} تومان {kind_fa}.",
-                "info", "/transactions",
-            )
-            if r["kind"] == "expense":
-                maybe_notify_budget(uid, r["category"])
+            last_run = r["last_run"]
+            if last_run:
+                try:
+                    last_year, last_month = map(int, last_run[:7].split("-"))
+                    month_cursor = date(last_year, last_month, 1)
+                    month_cursor = (month_cursor.replace(day=28) + timedelta(days=4)).replace(day=1)
+                except (TypeError, ValueError):
+                    month_cursor = today.replace(day=1)
+            else:
+                # برای رکوردهای قدیمی بدون تاریخ شروع، فقط ماه جاری را بررسی می‌کنیم.
+                month_cursor = today.replace(day=1)
+
+            last_processed = last_run[:7] if last_run else None
+            while month_cursor <= today.replace(day=1):
+                period_key = month_cursor.strftime("%Y-%m")
+                month_end = calendar.monthrange(month_cursor.year, month_cursor.month)[1]
+                due_date = date(
+                    month_cursor.year, month_cursor.month,
+                    min(int(r["due_day"]), month_end),
+                )
+                if due_date > today:
+                    break
+                if last_processed == period_key:
+                    month_cursor = (month_cursor.replace(day=28) + timedelta(days=4)).replace(day=1)
+                    continue
+                if last_processed:
+                    claimed = c.execute(
+                        """UPDATE recurring SET last_run=?
+                           WHERE id=? AND user_id=? AND active=1 AND last_run=?""",
+                        (period_key, r["id"], uid, last_processed),
+                    )
+                else:
+                    claimed = c.execute(
+                        """UPDATE recurring SET last_run=?
+                           WHERE id=? AND user_id=? AND active=1 AND last_run IS NULL""",
+                        (period_key, r["id"], uid),
+                    )
+                if claimed.rowcount != 1:
+                    break
+                c.execute(
+                    """INSERT INTO transactions(user_id,title,category,amount,kind,tx_date,note)
+                       VALUES(?,?,?,?,?,?,?)""",
+                    (uid, r["title"] + " (دوره‌ای)", r["category"], r["amount"],
+                     r["kind"], due_date.isoformat(), "auto"),
+                )
+                created_items.append(dict(r) | {"period": period_key, "due_date": due_date.isoformat()})
+                last_processed = period_key
+                month_cursor = (month_cursor.replace(day=28) + timedelta(days=4)).replace(day=1)
+
+    # اعلان و بررسی بودجه پس از commit انجام می‌شود تا قفل تو در تو ایجاد نشود.
+    for item in created_items:
+        amt_fa = to_persian_digits(f"{item['amount']:,}")
+        kind_fa = "درآمد" if item["kind"] == "income" else "هزینه"
+        push_notification(
+            uid,
+            f"تراکنش دوره‌ای ثبت شد: {item['title']}",
+            f"{amt_fa} تومان {kind_fa} · تاریخ {item['due_date']}.",
+            "info", "/transactions",
+        )
+        if item["kind"] == "expense":
+            maybe_notify_budget(uid, item["category"])
 
 
 def login_required(f):
@@ -584,7 +737,7 @@ def page_data(include_recent_transactions=False, include_financial_totals=False,
 
 
 def monthly_series(uid):
-    today = date.today()
+    today = local_today()
     months = []
     for i in range(5, -1, -1):
         y = today.year
@@ -614,8 +767,9 @@ def monthly_series(uid):
                  "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"]
     labels = []
     for m in months:
-        y, mm = m.split("-")
-        labels.append(fa_months[int(mm) - 1])
+        y, mm = map(int, m.split("-"))
+        jalali_year, jalali_month, _ = to_jalali(date(y, mm, 1))
+        labels.append(f"{fa_months[jalali_month - 1]} {to_persian_digits(jalali_year)}")
     return {
         "labels": labels,
         "income": [income[m] for m in months],
@@ -637,7 +791,7 @@ def dashboard():
     )
     d["monthly"] = monthly_series(uid)
     d["ef"] = emergency_fund_status(uid)
-    today = date.today()
+    today = local_today()
     next_month = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
     with connect() as c:
         spend_rows = c.execute(
@@ -679,8 +833,8 @@ def login():
 def register():
     name = request.form.get("username", "").strip()
     pw = request.form.get("password", "")
-    if len(name) < 3 or len(pw) < 6:
-        flash("نام کاربری حداقل ۳ و رمز حداقل ۶ کاراکتر باشد.")
+    if len(name) < 3 or len(pw) < 8:
+        flash("نام کاربری حداقل ۳ و رمز حداقل ۸ کاراکتر باشد.")
     else:
         try:
             with connect() as c:
@@ -699,7 +853,8 @@ def register():
     return redirect(url_for("login"))
 
 
-@app.route("/logout")
+@app.route("/logout", methods=["POST"])
+@login_required
 def logout():
     session.clear()
     return redirect(url_for("login"))
@@ -715,12 +870,19 @@ def transactions():
             kind = request.form["kind"]
             title = request.form["title"].strip()
             cat = request.form["category"]
-            dt = request.form.get("tx_date") or date.today().isoformat()
-            account_id = request.form.get("account_id") or None
+            dt = valid_iso_date(request.form.get("tx_date") or local_today().isoformat())
+            account_id = int(request.form["account_id"]) if request.form.get("account_id") else None
             note = request.form.get("note", "").strip()
-            if amount <= 0 or not title or kind not in ("income", "expense"):
+            if amount <= 0 or not title or not cat.strip() or kind not in ("income", "expense"):
                 raise ValueError()
+            cat = normalize_transaction_category(uid, cat, kind)
             with connect() as c:
+                if account_id:
+                    owned = c.execute(
+                        "SELECT id FROM accounts WHERE id=? AND user_id=?", (account_id, uid)
+                    ).fetchone()
+                    if not owned:
+                        raise ValueError("حساب انتخاب‌شده معتبر نیست.")
                 c.execute(
                     "INSERT INTO transactions(user_id,title,category,amount,kind,tx_date,account_id,note) VALUES(?,?,?,?,?,?,?,?)",
                     (uid, title, cat, amount, kind, dt, account_id, note),
@@ -814,28 +976,42 @@ def edit_transaction(item):
             kind = request.form["kind"]
             title = request.form["title"].strip()
             cat = request.form["category"]
-            dt = request.form.get("tx_date") or date.today().isoformat()
+            dt = valid_iso_date(request.form.get("tx_date") or local_today().isoformat())
+            new_account_id = int(request.form["account_id"]) if request.form.get("account_id") else None
             note = request.form.get("note", "").strip()
-            if amount <= 0 or not title or kind not in ("income", "expense"):
+            if amount <= 0 or not title or not cat.strip() or kind not in ("income", "expense"):
                 raise ValueError()
+            cat = normalize_transaction_category(uid, cat, kind)
             with connect() as c:
+                if new_account_id:
+                    owned = c.execute(
+                        "SELECT id FROM accounts WHERE id=? AND user_id=?", (new_account_id, uid)
+                    ).fetchone()
+                    if not owned:
+                        raise ValueError("حساب انتخاب‌شده معتبر نیست.")
                 old_delta = t["amount"] if t["kind"] == "income" else -t["amount"]
                 new_delta = amount if kind == "income" else -amount
-                c.execute(
-                    "UPDATE transactions SET title=?, category=?, amount=?, kind=?, tx_date=?, note=? WHERE id=? AND user_id=?",
-                    (title, cat, amount, kind, dt, note, item, uid),
-                )
                 if t["account_id"]:
                     c.execute(
-                        "UPDATE accounts SET balance=balance+? WHERE id=? AND user_id=?",
-                        (new_delta - old_delta, t["account_id"], uid),
+                        "UPDATE accounts SET balance=balance-? WHERE id=? AND user_id=?",
+                        (old_delta, t["account_id"], uid),
                     )
+                if new_account_id:
+                    c.execute(
+                        "UPDATE accounts SET balance=balance+? WHERE id=? AND user_id=?",
+                        (new_delta, new_account_id, uid),
+                    )
+                c.execute(
+                    """UPDATE transactions SET title=?, category=?, amount=?, kind=?,
+                       tx_date=?, account_id=?, note=? WHERE id=? AND user_id=?""",
+                    (title, cat, amount, kind, dt, new_account_id, note, item, uid),
+                )
             snapshot_net_worth(uid)
             flash("تراکنش ویرایش شد.")
             return redirect(url_for("transactions"))
         except Exception:
             flash("اطلاعات معتبر نیست.")
-    return render_template("edit_transaction.html", t=t, **page_data())
+    return render_template("edit_transaction.html", t=t, **page_data(sections=("accounts",)))
 
 
 @app.route("/transactions/<int:item>/delete", methods=["POST"])
@@ -915,7 +1091,6 @@ def notifications_page():
     uid = user()["id"]
     with connect() as c:
         rows = c.execute("SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 100", (uid,)).fetchall()
-        c.execute("UPDATE notifications SET is_read=1 WHERE user_id=?", (uid,))
     return render_template("notifications.html", rows=rows, **page_data())
 
 
@@ -944,7 +1119,7 @@ def budgets():
             flash("اطلاعات بودجه معتبر نیست.")
         return redirect(url_for("budgets"))
     d = page_data(sections=("budgets",))
-    today = date.today()
+    today = local_today()
     next_month = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
     with connect() as c:
         rows = c.execute(
@@ -1064,7 +1239,17 @@ def accounts():
         except Exception:
             flash("اطلاعات حساب معتبر نیست.")
         return redirect(url_for("accounts"))
-    return render_template("accounts.html", **page_data(sections=("accounts",)))
+    d = page_data(sections=("accounts",))
+    with connect() as c:
+        d["transfer_history"] = c.execute(
+            """SELECT tr.*, a.name AS from_name, b.name AS to_name
+               FROM account_transfers tr
+               JOIN accounts a ON a.id=tr.from_account_id
+               JOIN accounts b ON b.id=tr.to_account_id
+               WHERE tr.user_id=? ORDER BY tr.transfer_date DESC, tr.id DESC LIMIT 20""",
+            (user()["id"],),
+        ).fetchall()
+    return render_template("accounts.html", **d)
 
 
 @app.route("/accounts/<int:item>/delete", methods=["POST"])
@@ -1072,9 +1257,60 @@ def accounts():
 def delete_account(item):
     uid = user()["id"]
     with connect() as c:
+        linked = c.execute(
+            "SELECT COUNT(*) n FROM transactions WHERE account_id=? AND user_id=?", (item, uid)
+        ).fetchone()["n"]
+        if linked:
+            flash("این حساب به تراکنش‌ها متصل است؛ ابتدا تراکنش‌ها را به حساب دیگری منتقل یا ویرایش کن.")
+            return redirect(url_for("accounts"))
+        c.execute("DELETE FROM account_transfers WHERE user_id=? AND (from_account_id=? OR to_account_id=?)",
+                  (uid, item, item))
         c.execute("DELETE FROM accounts WHERE id=? AND user_id=?", (item, uid))
     snapshot_net_worth(uid)
     flash("حساب حذف شد.")
+    return redirect(url_for("accounts"))
+
+
+@app.route("/accounts/transfer", methods=["POST"])
+@login_required
+def transfer_between_accounts():
+    uid = user()["id"]
+    try:
+        from_id = int(request.form.get("from_account_id", ""))
+        to_id = int(request.form.get("to_account_id", ""))
+        amount = int(request.form.get("amount", ""))
+        transfer_date = valid_iso_date(request.form.get("transfer_date") or local_today().isoformat())
+        note = request.form.get("note", "").strip()
+        if from_id == to_id or amount <= 0:
+            raise ValueError()
+        with connect() as c:
+            source = c.execute(
+                "SELECT id,balance FROM accounts WHERE id=? AND user_id=?", (from_id, uid)
+            ).fetchone()
+            target = c.execute(
+                "SELECT id FROM accounts WHERE id=? AND user_id=?", (to_id, uid)
+            ).fetchone()
+            if not source or not target or source["balance"] < amount:
+                raise ValueError()
+            debited = c.execute(
+                "UPDATE accounts SET balance=balance-? WHERE id=? AND user_id=? AND balance>=?",
+                (amount, from_id, uid, amount),
+            )
+            if debited.rowcount != 1:
+                raise ValueError()
+            c.execute(
+                "UPDATE accounts SET balance=balance+? WHERE id=? AND user_id=?",
+                (amount, to_id, uid),
+            )
+            c.execute(
+                """INSERT INTO account_transfers(user_id,from_account_id,to_account_id,amount,transfer_date,note)
+                   VALUES(?,?,?,?,?,?)""",
+                (uid, from_id, to_id, amount, transfer_date, note),
+            )
+        snapshot_net_worth(uid)
+        flash("انتقال وجه انجام شد؛ مجموع دارایی تغییر نکرد.")
+    except (TypeError, ValueError):
+        flash("اطلاعات انتقال معتبر نیست یا موجودی حساب مبدأ کافی نیست.")
     return redirect(url_for("accounts"))
 
 
@@ -1144,9 +1380,10 @@ def loans():
             installments = int(request.form["installments"])
             installment_amount = int(request.form["installment_amount"])
             interest_rate = float(request.form.get("interest_rate", 0) or 0)
-            start_date = request.form.get("start_date") or date.today().isoformat()
+            start_date = valid_iso_date(request.form.get("start_date") or local_today().isoformat())
             note = request.form.get("note", "").strip()
-            if not title or principal <= 0 or installments <= 0 or installment_amount <= 0:
+            if (not title or principal <= 0 or installments <= 0 or installment_amount <= 0
+                    or not 0 <= interest_rate <= 100):
                 raise ValueError()
             with connect() as c:
                 c.execute(
@@ -1189,13 +1426,20 @@ def pay_loan_installment(item):
         if loan["paid_count"] >= loan["installments"]:
             flash("همه اقساط پرداخت شده‌اند.")
             return redirect(url_for("loans"))
-        tx_date = date.today().isoformat()
+        next_paid_count = loan["paid_count"] + 1
+        claimed = c.execute(
+            "UPDATE loans SET paid_count=paid_count+1 WHERE id=? AND user_id=? AND paid_count=?",
+            (item, uid, loan["paid_count"]),
+        )
+        if claimed.rowcount != 1:
+            flash("این قسط قبلاً ثبت شده؛ صفحه را تازه‌سازی کن.")
+            return redirect(url_for("loans"))
+        tx_date = local_today().isoformat()
         c.execute(
             "INSERT INTO transactions(user_id,title,category,amount,kind,tx_date,note) VALUES(?,?,?,?,?,?,?)",
-            (uid, f"قسط {loan['title']} (#{loan['paid_count']+1})", "وام و اقساط",
+            (uid, f"قسط {loan['title']} (#{next_paid_count})", "وام و اقساط",
              loan["installment_amount"], "expense", tx_date, "auto"),
         )
-        c.execute("UPDATE loans SET paid_count=paid_count+1 WHERE id=?", (item,))
     snapshot_net_worth(uid)
     flash("قسط پرداخت شد و تراکنش ثبت شد.")
     return redirect(url_for("loans"))
@@ -1237,12 +1481,12 @@ def bills():
         return redirect(url_for("bills"))
     with connect() as c:
         rows = c.execute("SELECT * FROM bills WHERE user_id=? ORDER BY status, due_date", (uid,)).fetchall()
-    today = date.today().isoformat()
+    today = local_today().isoformat()
     enriched = []
     for b in rows:
         d = dict(b)
         d["is_overdue"] = (b["status"] == "unpaid" and b["due_date"] < today)
-        d["is_soon"] = (b["status"] == "unpaid" and today <= b["due_date"] <= (date.today() + timedelta(days=7)).isoformat())
+        d["is_soon"] = (b["status"] == "unpaid" and today <= b["due_date"] <= (local_today() + timedelta(days=7)).isoformat())
         enriched.append(d)
     return render_template("bills.html", rows=enriched, **page_data())
 
@@ -1259,12 +1503,18 @@ def pay_bill(item):
         if b["status"] == "paid":
             flash("این قبض قبلاً پرداخت شده.")
             return redirect(url_for("bills"))
-        tx_date = date.today().isoformat()
+        claimed = c.execute(
+            "UPDATE bills SET status='paid' WHERE id=? AND user_id=? AND status='unpaid'",
+            (item, uid),
+        )
+        if claimed.rowcount != 1:
+            flash("این قبض قبلاً پرداخت شده است.")
+            return redirect(url_for("bills"))
+        tx_date = local_today().isoformat()
         c.execute(
             "INSERT INTO transactions(user_id,title,category,amount,kind,tx_date,note) VALUES(?,?,?,?,?,?,?)",
             (uid, f"پرداخت {b['title']}", b["category"], b["amount"], "expense", tx_date, "auto"),
         )
-        c.execute("UPDATE bills SET status='paid' WHERE id=?", (item,))
     snapshot_net_worth(uid)
     flash("قبض پرداخت شد و تراکنش ثبت شد.")
     return redirect(url_for("bills"))
@@ -1338,7 +1588,7 @@ def net_worth_page():
     current_liabilities = total_liabilities(uid)
     current_net = current_assets - current_liabilities
     months = []
-    today = date.today()
+    today = local_today()
     for i in range(5, -1, -1):
         y = today.year
         m = today.month - i
@@ -1348,7 +1598,11 @@ def net_worth_page():
         months.append(f"{y:04d}-{m:02d}")
     fa_months = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
                  "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"]
-    labels = [fa_months[int(m.split("-")[1]) - 1] for m in months]
+    labels = []
+    for month_key in months:
+        gy, gm = map(int, month_key.split("-"))
+        jy, jm, _ = to_jalali(date(gy, gm, 1))
+        labels.append(f"{fa_months[jm - 1]} {to_persian_digits(jy)}")
     history_by_month = {mk: 0 for mk in months}
     for r in rows:
         mk = r["snapshot_date"][:7]
@@ -1370,18 +1624,59 @@ def net_worth_page():
 @login_required
 def reports():
     uid = user()["id"]
-    d = page_data(include_financial_totals=True)
+    from_d = request.args.get("from", "").strip()
+    to_d = request.args.get("to", "").strip()
+    account_id = request.args.get("account_id", "").strip()
+    try:
+        if from_d:
+            from_d = valid_iso_date(from_d)
+        if to_d:
+            to_d = valid_iso_date(to_d)
+        if from_d and to_d and from_d > to_d:
+            raise ValueError()
+        account_id = int(account_id) if account_id else None
+    except ValueError:
+        flash("بازه تاریخ یا حساب انتخاب‌شده معتبر نیست.")
+        return redirect(url_for("reports"))
+    d = page_data(include_financial_totals=False, sections=("accounts",))
+    where = ["user_id=?"]
+    params = [uid]
+    if from_d:
+        where.append("tx_date>=?")
+        params.append(from_d)
+    if to_d:
+        where.append("tx_date<=?")
+        params.append(to_d)
+    if account_id:
+        with connect() as c:
+            owned = c.execute(
+                "SELECT id FROM accounts WHERE id=? AND user_id=?", (account_id, uid)
+            ).fetchone()
+        if not owned:
+            flash("حساب انتخاب‌شده متعلق به این کاربر نیست.")
+            return redirect(url_for("reports"))
+        where.append("account_id=?")
+        params.append(account_id)
+    where_sql = " AND ".join(where)
     with connect() as c:
+        totals = c.execute(
+            f"""SELECT
+                COALESCE(SUM(CASE WHEN kind='income' THEN amount ELSE 0 END),0) income,
+                COALESCE(SUM(CASE WHEN kind='expense' THEN amount ELSE 0 END),0) expense,
+                COUNT(*) transaction_count
+                FROM transactions WHERE {where_sql}""",
+            params,
+        ).fetchone()
         rows = c.execute(
-            """SELECT category, SUM(amount) amount FROM transactions
-               WHERE user_id=? AND kind='expense' GROUP BY category ORDER BY amount DESC""",
-            (uid,),
+            f"""SELECT category, SUM(amount) amount FROM transactions
+                WHERE {where_sql} AND kind='expense'
+                GROUP BY category ORDER BY amount DESC""",
+            params,
         ).fetchall()
-        d["transaction_count"] = c.execute(
-            "SELECT COUNT(*) total FROM transactions WHERE user_id=?", (uid,)
-        ).fetchone()["total"]
+    d.update(dict(totals))
     d["categories"] = {row["category"]: row["amount"] for row in rows}
     d["monthly"] = monthly_series(uid)
+    d["report_filters"] = {"from": from_d, "to": to_d, "account_id": str(account_id or "")}
     return render_template("reports.html", **d)
 
 
@@ -1585,7 +1880,7 @@ def debts():
             title = request.form["title"].strip()
             amount = int(request.form["amount"])
             kind = request.form["kind"]
-            due = request.form.get("due_date") or ""
+            due = valid_iso_date(request.form["due_date"]) if request.form.get("due_date") else ""
             if not person or not title or amount <= 0 or kind not in ("owed_to_me", "i_owe"):
                 raise ValueError()
             with connect() as c:
@@ -1597,14 +1892,111 @@ def debts():
             flash("اطلاعات معتبر نیست.")
         return redirect(url_for("debts"))
     with connect() as c:
-        rows = c.execute("SELECT * FROM debts WHERE user_id=? ORDER BY status,due_date", (uid,)).fetchall()
-    return render_template("feature_page.html", **page_data(), active="debts",
+        rows = c.execute(
+            """SELECT d.*,
+                      COALESCE(p.paid_amount,0) paid_amount,
+                      CASE WHEN d.amount-COALESCE(p.paid_amount,0)>0
+                           THEN d.amount-COALESCE(p.paid_amount,0) ELSE 0 END remaining
+               FROM debts d
+               LEFT JOIN (
+                   SELECT debt_id,user_id,SUM(amount) paid_amount
+                   FROM debt_payments GROUP BY debt_id,user_id
+               ) p ON p.debt_id=d.id AND p.user_id=d.user_id
+               WHERE d.user_id=? ORDER BY d.status,d.due_date""",
+            (uid,),
+        ).fetchall()
+    return render_template("feature_page.html", **page_data(sections=("accounts",)), active="debts",
                            feature_title="مدیریت بدهی و طلب",
-                           feature_description="طلب‌ها و بدهی‌ها، موعدها و وضعیت تسویه را دنبال کن.",
-                           feature_fields=[('نام شخص', 'person'), ('شرح', 'title'), ('مبلغ', 'amount'),
+                           feature_description="طلب‌ها و بدهی‌ها را با پرداخت‌های جزئی، مانده و موعد تسویه دنبال کن.",
+                           feature_fields=[('نام شخص', 'person'), ('شرح', 'title'), ('مبلغ اولیه', 'amount'),
                                            ('نوع', 'kind'), ('موعد', 'due_date')],
                            feature_records=rows, form_action=request.path,
                            feature_kind="debts", delete_url_base="/debts")
+
+
+@app.route("/debts/<int:item>/pay", methods=["POST"])
+@login_required
+def pay_debt(item):
+    uid = user()["id"]
+    try:
+        amount = int(request.form.get("amount", ""))
+        payment_date = valid_iso_date(request.form.get("payment_date") or local_today().isoformat())
+        account_id = int(request.form["account_id"]) if request.form.get("account_id") else None
+        note = request.form.get("note", "").strip()
+        if not account_id:
+            raise ValueError()
+        with connect() as c:
+            debt = c.execute(
+                "SELECT * FROM debts WHERE id=? AND user_id=?",
+                (item, uid),
+            ).fetchone()
+            if not debt or amount <= 0 or debt["status"] != "open":
+                raise ValueError()
+            claimed = c.execute(
+                "UPDATE debts SET status='processing' WHERE id=? AND user_id=? AND status='open'",
+                (item, uid),
+            )
+            if claimed.rowcount != 1:
+                raise ValueError()
+            paid_row = c.execute(
+                "SELECT COALESCE(SUM(amount),0) paid FROM debt_payments WHERE debt_id=? AND user_id=?",
+                (item, uid),
+            ).fetchone()
+            remaining_before = debt["amount"] - paid_row["paid"]
+            if amount > remaining_before:
+                raise ValueError()
+            account = None
+            if account_id:
+                account = c.execute(
+                    "SELECT id,balance FROM accounts WHERE id=? AND user_id=?",
+                    (account_id, uid),
+                ).fetchone()
+                if not account:
+                    raise ValueError()
+                if debt["kind"] == "i_owe" and account["balance"] < amount:
+                    raise ValueError()
+            if account_id:
+                delta = amount if debt["kind"] == "owed_to_me" else -amount
+                c.execute(
+                    "UPDATE accounts SET balance=balance+? WHERE id=? AND user_id=?",
+                    (delta, account_id, uid),
+                )
+            c.execute(
+                """INSERT INTO debt_payments(user_id,debt_id,amount,payment_date,account_id,note)
+                   VALUES(?,?,?,?,?,?)""",
+                (uid, item, amount, payment_date, account_id, note),
+            )
+            remaining = remaining_before - amount
+            c.execute(
+                "UPDATE debts SET status=? WHERE id=? AND user_id=?",
+                ("closed" if remaining == 0 else "open", item, uid),
+            )
+            kind = "expense" if debt["kind"] == "i_owe" else "income"
+            category_row = c.execute(
+                "SELECT name FROM categories WHERE user_id=? AND kind=? ORDER BY name LIMIT 1",
+                (uid, kind),
+            ).fetchone()
+            if category_row:
+                category = category_row["name"]
+            else:
+                category = "متفرقه" if kind == "expense" else "درآمد جانبی"
+                c.execute(
+                    "INSERT INTO categories(user_id,name,kind) VALUES(?,?,?) ON CONFLICT(user_id,name,kind) DO NOTHING",
+                    (uid, category, kind),
+                )
+            c.execute(
+                """INSERT INTO transactions(user_id,title,category,amount,kind,tx_date,account_id,note)
+                   VALUES(?,?,?,?,?,?,?,?)""",
+                (uid, f"{'پرداخت' if kind == 'expense' else 'دریافت'} {debt['title']}",
+                 category, amount, kind, payment_date, account_id, note or "ثبت پرداخت بدهی/طلب"),
+            )
+        snapshot_net_worth(uid)
+        if debt["kind"] == "i_owe":
+            maybe_notify_budget(uid, category)
+        flash("پرداخت جزئی ثبت شد و مانده به‌روزرسانی شد.")
+    except (TypeError, ValueError):
+        flash("مبلغ، تاریخ یا حساب انتخاب‌شده معتبر نیست؛ مانده و موجودی حساب را بررسی کن.")
+    return redirect(url_for("debts"))
 
 
 @app.route("/debts/<int:item>/delete", methods=["POST"])
@@ -1612,6 +2004,7 @@ def debts():
 def delete_debt(item):
     uid = user()["id"]
     with connect() as c:
+        c.execute("DELETE FROM debt_payments WHERE debt_id=? AND user_id=?", (item, uid))
         c.execute("DELETE FROM debts WHERE id=? AND user_id=?", (item, uid))
     snapshot_net_worth(uid)
     flash("مورد حذف شد.")

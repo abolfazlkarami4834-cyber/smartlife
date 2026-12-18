@@ -85,3 +85,94 @@ if (cat && window.Chart) {
 }
 
 setTimeout(() => document.querySelector('.toast')?.remove(), 4200);
+
+/* Navigation, authentication and transaction form interactions */
+(() => {
+  const menuToggle = document.querySelector('.mobile-menu-toggle');
+  const backdrop = document.querySelector('[data-sidebar-close]');
+  const closeMenu = () => {
+    document.body.classList.remove('nav-open');
+    menuToggle?.setAttribute('aria-expanded', 'false');
+  };
+  menuToggle?.addEventListener('click', () => {
+    const open = document.body.classList.toggle('nav-open');
+    menuToggle.setAttribute('aria-expanded', String(open));
+  });
+  backdrop?.addEventListener('click', closeMenu);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeMenu();
+  });
+  document.querySelectorAll('.sidebar nav a').forEach((link) => {
+    link.addEventListener('click', closeMenu);
+  });
+
+  const setAuthTab = (name) => {
+    document.querySelectorAll('[data-auth-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.authPanel !== name;
+    });
+    document.querySelectorAll('[data-auth-tab]').forEach((tab) => {
+      const active = tab.dataset.authTab === name;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', String(active));
+    });
+  };
+  document.querySelectorAll('[data-auth-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => setAuthTab(tab.dataset.authTab));
+  });
+  document.querySelectorAll('.password-toggle').forEach((button) => {
+    button.addEventListener('click', () => {
+      const input = button.parentElement?.querySelector('input');
+      if (!input) return;
+      const showing = input.type === 'text';
+      input.type = showing ? 'password' : 'text';
+      button.textContent = showing ? 'نمایش' : 'پنهان';
+      button.setAttribute('aria-label', showing ? 'نمایش رمز عبور' : 'پنهان کردن رمز عبور');
+    });
+  });
+
+  document.querySelectorAll('form').forEach((form) => {
+    const kind = form.querySelector('.transaction-kind');
+    const category = form.querySelector('.category-select');
+    if (!kind || !category) return;
+    const syncCategories = () => {
+      const options = Array.from(category.options);
+      let firstAvailable = null;
+      options.forEach((option) => {
+        const compatible = option.dataset.kind === kind.value;
+        option.hidden = !compatible;
+        option.disabled = !compatible;
+        if (compatible && !firstAvailable) firstAvailable = option;
+      });
+      if (category.selectedOptions[0]?.disabled && firstAvailable) {
+        category.value = firstAvailable.value;
+      }
+    };
+    kind.addEventListener('change', syncCategories);
+    syncCategories();
+  });
+
+  document.querySelectorAll('input[type="date"]').forEach((field) => {
+    if (!field.value && field.dataset.defaultToday === 'true') {
+      field.value = new Date().toISOString().slice(0, 10);
+    }
+  });
+})();
+
+const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+if (csrfToken) {
+  document.querySelectorAll('form[method="post"], form[method="POST"]').forEach((form) => {
+    if (!form.querySelector('input[name="csrf_token"]')) {
+      const field = document.createElement('input');
+      field.type = 'hidden';
+      field.name = 'csrf_token';
+      field.value = csrfToken;
+      form.appendChild(field);
+    }
+  });
+}
+
+document.querySelector('.privacy-toggle')?.addEventListener('click', (event) => {
+  const hidden = document.body.classList.toggle('money-hidden');
+  event.currentTarget.setAttribute('aria-pressed', String(hidden));
+  event.currentTarget.textContent = hidden ? '◎ نمایش اعداد' : '◉ مخفی‌کردن اعداد';
+});

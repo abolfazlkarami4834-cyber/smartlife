@@ -93,6 +93,23 @@
 
             {% if r.body is defined %}<p>{{r.body}}</p>{% endif %}
 
+            {% if feature_kind == 'debts' %}
+              <p class="debt-balance">پرداخت‌شده: {{r.paid_amount|money}} تومان · مانده: <strong>{{r.remaining|money}} تومان</strong></p>
+              {% if r.remaining > 0 and accounts %}
+                <form method="post" action="/debts/{{r.id}}/pay" class="debt-payment-form">
+                  <label>مبلغ پرداخت / دریافت<input type="number" name="amount" min="1" max="{{r.remaining}}" required></label>
+                  <label>حساب مرتبط<select name="account_id" required><option value="">انتخاب حساب</option>{% for a in accounts %}<option value="{{a.id}}">{{a.name}} · {{a.balance|money}} تومان</option>{% endfor %}</select></label>
+                  <label>تاریخ<input type="date" name="payment_date"></label>
+                  <label>یادداشت<input name="note" placeholder="اختیاری"></label>
+                  <button class="button soft">ثبت پرداخت جزئی</button>
+                </form>
+              {% elif r.remaining > 0 %}
+                <p class="note">برای ثبت پرداخت، ابتدا یک حساب در بخش حساب‌ها بساز.</p>
+              {% else %}
+                <span class="tag income">تسویه‌شده</span>
+              {% endif %}
+            {% endif %}
+
             {% if r.kind is defined %}
               <span class="tag {{'income' if r.kind in ['income','owed_to_me'] else 'expense'}}">
                 {{'درآمد / طلب' if r.kind in ['income','owed_to_me'] else 'هزینه / بدهی'}}

@@ -7,7 +7,7 @@
       <div>
         <span class="kicker">NET WORTH / TREND</span>
         <h1>خالص ارزش دارایی</h1>
-        <p>ثروت خالص = دارایی‌ها − بدهی‌ها. روند آن مهم‌ترین شاخص سلامت مالی است.</p>
+        <p>ثروت خالص = دارایی‌ها − بدهی‌ها. دارایی از مانده حساب‌ها و طلب‌های باقی‌مانده محاسبه می‌شود؛ اهداف و صندوق اضطراری به‌عنوان بخش‌بندی همان پول، دوباره به دارایی اضافه نمی‌شوند.</p>
       </div>
     </header>
 
@@ -25,7 +25,7 @@
         <h2>{{ current_net|money }} <small>تومان</small></h2>
       </article>
       <article class="stat">
-        <small>تعداد اسنپ‌شات</small>
+        <small>تعداد ثبت‌های تاریخچه</small>
         <h2>{{ rows|length|fa }}</h2>
       </article>
     </section>
@@ -38,7 +38,7 @@
     </section>
 
     <section class="panel">
-      <div class="panel-head"><h3>تاریخچه‌ی اسنپ‌شات‌ها</h3><span class="pill">{{ rows|length|fa }} مورد</span></div>
+      <div class="panel-head"><h3>سابقه ارزش دارایی</h3><span class="pill">{{ rows|length|fa }} مورد</span></div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>تاریخ</th><th>دارایی</th><th>بدهی</th><th>خالص</th></tr></thead>

@@ -7,11 +7,14 @@
       <div>
         <span class="kicker">PERSONAL FINANCE / OVERVIEW</span>
         <h1>داشبورد مالی <span>✦</span></h1>
-        <p>سلام {{user.username}}، آماده‌ای یک قدم به آرامش مالی نزدیک‌تر بشی؟</p>
+        <p>سلام {{user.username}}، امروز {{ today|jalali }} · آماده‌ای یک قدم به آرامش مالی نزدیک‌تر بشی؟</p>
       </div>
-      <div class="userchip">
+      <div class="dashboard-actions">
+        <button type="button" class="button soft privacy-toggle" aria-pressed="false">◉ مخفی‌کردن اعداد</button>
+        <div class="userchip">
         <div class="avatar">{{user.username[0]|upper}}</div>
         <span><b>{{user.username}}</b><small>حساب شخصی</small></span>
+        </div>
       </div>
     </header>
 
@@ -46,19 +49,19 @@
       <article class="stat">
         <span class="stat-icon cyan">↗</span>
         <small>مجموع درآمد ثبت‌شده</small>
-        <h2>{{ income|money }} <small>تومان</small></h2>
+        <h2 class="sensitive-number">{{ income|money }} <small>تومان</small></h2>
         <span class="status good">● جریان ورودی</span>
       </article>
       <article class="stat">
         <span class="stat-icon rose">↘</span>
         <small>مجموع هزینه ثبت‌شده</small>
-        <h2>{{ expense|money }} <small>تومان</small></h2>
+        <h2 class="sensitive-number">{{ expense|money }} <small>تومان</small></h2>
         <span class="status warn">● جریان خروجی</span>
       </article>
       <article class="stat">
         <span class="stat-icon violet">◈</span>
         <small>مانده حساب‌ها</small>
-        <h2>{{ balance|money }} <small>تومان</small></h2>
+        <h2 class="sensitive-number">{{ balance|money }} <small>تومان</small></h2>
         <span class="status good">● موجودی کلی</span>
       </article>
       <article class="stat">
@@ -103,10 +106,15 @@
           </div>
           <a href="/reports">گزارش کامل ↗</a>
         </div>
-        <canvas id="dashChart" height="130"
-                data-labels="{{ monthly.labels|tojson }}"
-                data-income="{{ monthly.income|tojson }}"
-                data-expense="{{ monthly.expense|tojson }}"></canvas>
+        {% if monthly.income|sum + monthly.expense|sum > 0 %}
+          <canvas id="dashChart" height="130"
+                  data-labels="{{ monthly.labels|tojson }}"
+                  data-income="{{ monthly.income|tojson }}"
+                  data-expense="{{ monthly.expense|tojson }}"></canvas>
+          <p class="chart-summary">این نمودار مجموع درآمد و هزینه ثبت‌شده در شش ماه اخیر را مقایسه می‌کند.</p>
+        {% else %}
+          <div class="chart-empty"><span>◈</span><p>هنوز داده‌ای برای نمایش روند مالی وجود ندارد.</p><a class="button soft" href="/transactions">اولین تراکنش را ثبت کن</a></div>
+        {% endif %}
       </article>
 
       <article class="panel">

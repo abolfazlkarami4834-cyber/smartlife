@@ -1,1 +1,33 @@
-{% extends "base.html" %}{% block content %}<div class="shell">{% include '_sidebar.html' %}<main class="main"><header class="topbar"><div><span class="kicker">INSIGHTS / ANALYTICS</span><h1>گزارش و تحلیل مالی</h1><p>تصویر کلی از رفتار مالی و دسته‌های هزینه.</p></div></header><section class="stats"><article class="stat"><small>درآمد ثبت‌شده</small><h2 class="green-text">{{'{:,}'.format(income)}} تومان</h2></article><article class="stat"><small>هزینه ثبت‌شده</small><h2 class="red-text">{{'{:,}'.format(expense)}} تومان</h2></article><article class="stat"><small>خالص جریان مالی</small><h2>{{'{:,}'.format(income-expense)}} تومان</h2></article><article class="stat"><small>تعداد تراکنش</small><h2>{{transaction_count}}</h2></article></section><section class="two-col"><article class="panel"><div class="panel-head"><h3>مقایسه درآمد و هزینه</h3><span class="pill">کل داده‌ها</span></div><canvas id="reportChart" height="180" data-income="{{income}}" data-expense="{{expense}}"></canvas></article><article class="panel"><div class="panel-head"><h3>ترکیب هزینه‌ها</h3><small>بر اساس دسته‌بندی</small></div><canvas id="categoryChart" height="180" data-labels="{{categories.keys()|list|tojson}}" data-values="{{categories.values()|list|tojson}}"></canvas></article></section><section class="panel"><div class="panel-head"><h3>هزینه بر اساس دسته</h3></div><div class="budget-grid">{% for cat,amount in categories.items() %}<article class="budget-card"><span class="budget-symbol">▦</span><h3>{{cat}}</h3><strong>{{'{:,}'.format(amount)}} تومان</strong><p class="muted">سهم از مجموع هزینه‌ها: {{(amount/expense*100)|round if expense else 0}}٪</p></article>{% else %}<p class="empty">برای نمایش تحلیل، هزینه ثبت کن.</p>{% endfor %}</div></section></main></div>{% endblock %}
+{% extends "base.html" %}
+{% block content %}
+<div class="shell">
+  {% include '_sidebar.html' %}
+  <main class="main">
+    <header class="topbar"><div><span class="kicker">INSIGHTS / ANALYTICS</span><h1>گزارش و تحلیل مالی</h1><p>با فیلتر بازه زمانی و حساب، تصویر دقیق‌تری از جریان مالی ببین.</p></div></header>
+    <section class="panel">
+      <div class="panel-head"><h3>فیلتر گزارش</h3><a href="/reports">پاک کردن فیلترها</a></div>
+      <form method="get" class="form-grid">
+        <label>از تاریخ<input type="date" name="from" value="{{report_filters.from}}"></label>
+        <label>تا تاریخ<input type="date" name="to" value="{{report_filters.to}}"></label>
+        <label>حساب<select name="account_id"><option value="">همه حساب‌ها</option>{% for a in accounts %}<option value="{{a.id}}" {{'selected' if report_filters.account_id == a.id|string else ''}}>{{a.name}}</option>{% endfor %}</select></label>
+        <button class="button">اعمال فیلتر</button>
+      </form>
+      <p class="note">تراکنش‌های بدون حساب فقط در حالت «همه حساب‌ها» نمایش داده می‌شوند.</p>
+    </section>
+    <section class="stats">
+      <article class="stat"><small>درآمد ثبت‌شده</small><h2 class="green-text">{{income|money}} تومان</h2></article>
+      <article class="stat"><small>هزینه ثبت‌شده</small><h2 class="red-text">{{expense|money}} تومان</h2></article>
+      <article class="stat"><small>خالص جریان مالی</small><h2>{{(income-expense)|money}} تومان</h2></article>
+      <article class="stat"><small>تعداد تراکنش</small><h2>{{transaction_count|fa}}</h2></article>
+    </section>
+    <section class="two-col">
+      <article class="panel"><div class="panel-head"><h3>مقایسه درآمد و هزینه</h3><span class="pill">بازه انتخاب‌شده</span></div><canvas id="reportChart" height="180" data-income="{{income}}" data-expense="{{expense}}"></canvas></article>
+      <article class="panel"><div class="panel-head"><h3>ترکیب هزینه‌ها</h3><small>بر اساس دسته‌بندی در بازه انتخاب‌شده</small></div><canvas id="categoryChart" height="180" data-labels="{{categories.keys()|list|tojson}}" data-values="{{categories.values()|list|tojson}}"></canvas></article>
+    </section>
+    <section class="panel"><div class="panel-head"><h3>هزینه بر اساس دسته</h3></div><div class="budget-grid">
+      {% for cat,amount in categories.items() %}<article class="budget-card"><span class="budget-symbol">▦</span><h3>{{cat}}</h3><strong>{{amount|money}} تومان</strong><p class="muted">سهم از مجموع هزینه‌ها: {{(amount/expense*100)|round if expense else 0}}٪</p></article>
+      {% else %}<p class="empty">در این بازه هزینه‌ای برای تحلیل وجود ندارد.</p>{% endfor %}
+    </div></section>
+  </main>
+</div>
+{% endblock %}

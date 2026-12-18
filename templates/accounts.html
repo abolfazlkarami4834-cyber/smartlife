@@ -1,1 +1,58 @@
-{% extends "base.html" %}{% block content %}<div class="shell">{% include '_sidebar.html' %}<main class="main"><header class="topbar"><div><span class="kicker">WALLETS / ACCOUNTS</span><h1>حساب‌ها و کیف پول</h1><p>موجودی‌های مختلفت را در یک نگاه مدیریت کن.</p></div></header><section class="two-col"><article class="panel"><h3>افزودن حساب</h3><form method="post" class="form-grid"><label>نام حساب<input name="name" required placeholder="مثلاً حساب بانکی"></label><label>موجودی اولیه (تومان)<input name="balance" type="number" min="0" required></label><button class="button">＋ ساخت حساب</button></form></article><article class="panel wallet-total"><span class="kicker">TOTAL BALANCE</span><h2>{{'{:,}'.format(balance)}} <small>تومان</small></h2><p>مجموع موجودی تمام حساب‌های تعریف‌شده</p></article></section><section class="account-grid">{% for a in accounts %}<article class="account-card {{a.color}}"><div class="account-head"><span>SMART WALLET</span><form method="post" action="/accounts/{{a.id}}/delete"><button class="delete">حذف</button></form></div><div class="account-symbol">◈</div><h3>{{a.name}}</h3><strong>{{'{:,}'.format(a.balance)}} <small>تومان</small></strong><div class="card-bottom">•••• &nbsp; •••• &nbsp; •••• &nbsp; {{'%04d'|format(a.id)}}</div></article>{% else %}<p class="empty">حساب جدید بساز.</p>{% endfor %}</section><p class="muted note">نسخه فعلی موجودی حساب‌ها را به‌صورت دستی مدیریت می‌کند؛ اتصال بانکی یا تغییر موجودی خودکار در این نسخه وجود ندارد.</p></main></div>{% endblock %}
+{% extends "base.html" %}
+{% block content %}
+<div class="shell">
+  {% include '_sidebar.html' %}
+  <main class="main">
+    <header class="topbar"><div><span class="kicker">WALLETS / ACCOUNTS</span><h1>حساب‌ها و کیف پول</h1><p>موجودی‌های مختلفت را مدیریت و بین حساب‌ها جابه‌جا کن.</p></div></header>
+    <section class="two-col">
+      <article class="panel">
+        <h3>افزودن حساب</h3>
+        <form method="post" class="form-grid">
+          <label>نام حساب<input name="name" required placeholder="مثلاً حساب بانکی"></label>
+          <label>موجودی اولیه (تومان)<input name="balance" type="number" min="0" required></label>
+          <button class="button">＋ ساخت حساب</button>
+        </form>
+      </article>
+      <article class="panel wallet-total">
+        <span class="kicker">TOTAL BALANCE</span>
+        <h2>{{ balance|money }} <small>تومان</small></h2>
+        <p>مجموع موجودی تمام حساب‌های تعریف‌شده</p>
+      </article>
+    </section>
+    {% if accounts|length >= 2 %}
+    <section class="panel">
+      <div class="panel-head"><div><h3>انتقال وجه بین حساب‌ها</h3><small>انتقال داخلی درآمد یا هزینه محسوب نمی‌شود و مجموع دارایی را تغییر نمی‌دهد.</small></div><span class="pill purple">INTERNAL TRANSFER</span></div>
+      <form method="post" action="/accounts/transfer" class="form-grid">
+        <label>از حساب<select name="from_account_id" required><option value="">انتخاب حساب مبدأ</option>{% for a in accounts %}<option value="{{a.id}}">{{a.name}} · {{a.balance|money}} تومان</option>{% endfor %}</select></label>
+        <label>به حساب<select name="to_account_id" required><option value="">انتخاب حساب مقصد</option>{% for a in accounts %}<option value="{{a.id}}">{{a.name}}</option>{% endfor %}</select></label>
+        <label>مبلغ انتقال (تومان)<input type="number" name="amount" min="1" required></label>
+        <label>تاریخ انتقال<input type="date" name="transfer_date"></label>
+        <label class="wide-field">یادداشت (اختیاری)<input name="note" placeholder="مثلاً انتقال از کارت به پس‌انداز"></label>
+        <button class="button">انتقال وجه</button>
+      </form>
+    </section>
+    {% endif %}
+    <section class="account-grid">
+      {% for a in accounts %}
+      <article class="account-card {{a.color}}">
+        <div class="account-head"><span>SMART WALLET</span>
+          {% if not a.id %}{% endif %}
+          <form method="post" action="/accounts/{{a.id}}/delete" onsubmit="return confirm('حساب حذف شود؟ اگر تراکنش متصل داشته باشد حذف نمی‌شود.')"><button class="delete">حذف</button></form>
+        </div>
+        <div class="account-symbol">◈</div><h3>{{a.name}}</h3>
+        <strong>{{a.balance|money}} <small>تومان</small></strong>
+        <div class="card-bottom">•••• &nbsp; •••• &nbsp; •••• &nbsp; {{'%04d'|format(a.id)}}</div>
+      </article>
+      {% else %}<p class="empty">هنوز حسابی نساختی. از فرم بالا شروع کن.</p>{% endfor %}
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h3>تاریخچه انتقال‌ها</h3><span class="pill">{{transfer_history|length|fa}} مورد</span></div>
+      <div class="table-wrap"><table><thead><tr><th>از حساب</th><th>به حساب</th><th>مبلغ</th><th>تاریخ</th><th>یادداشت</th></tr></thead><tbody>
+      {% for tr in transfer_history %}<tr><td>{{tr.from_name}}</td><td>{{tr.to_name}}</td><td>{{tr.amount|money}} تومان</td><td>{{tr.transfer_date|jalali}}</td><td>{{tr.note or '—'}}</td></tr>
+      {% else %}<tr><td colspan="5">هنوز انتقالی ثبت نشده است.</td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+    <p class="note">تراکنش‌های درآمد و هزینه، مانده حساب انتخاب‌شده را به‌روز می‌کنند. انتقال داخلی فقط موجودی دو حساب را جابه‌جا می‌کند.</p>
+  </main>
+</div>
+{% endblock %}

@@ -231,3 +231,154 @@ footer span{color:#8f9abb}
   .deposit-form{flex-direction:column}
   .login-box{padding:22px}
 }
+
+/* SmartLife usability and responsive refinement */
+html{scroll-behavior:smooth}
+body{font-size:14px}
+button,input,select,textarea{font-family:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #a88aff;outline-offset:3px}
+.main{min-width:0}
+.panel,.stat,.budget-card,.goal-card,.account-card{min-width:0}
+.form-grid label,.panel label,.login-box label{font-size:12px;line-height:1.9}
+.form-grid input,.form-grid select,.panel input,.panel select,.login-box input,.form-grid textarea,.panel textarea{font-size:13px;min-height:44px}
+table{font-size:12px}
+th,td{font-size:12px}
+.tag{font-size:11px}
+.stat small,.panel-head small,.goal-info small,.budget-card small,.goal-card small{font-size:11px}
+.status,.pill,.kicker{font-size:10px}
+.tip p,.tip small,.goal-card p,.wallet-total p,.note{font-size:12px;line-height:1.9}
+.empty{font-size:13px}
+.wide-field{grid-column:1/-1}
+.mobile-menu-toggle,.sidebar-backdrop{display:none}
+.password-wrap{display:flex;align-items:stretch;gap:7px;margin-top:7px}
+.password-wrap input{flex:1;min-width:0;margin-top:0!important}
+.password-toggle{border:1px solid #39456f;background:#20294c;color:#cbd4f5;border-radius:10px;padding:0 12px;cursor:pointer;font-size:11px}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:5px;background:#0b1128;border:1px solid var(--border);border-radius:13px;margin-bottom:25px}
+.auth-tab{border:0;border-radius:9px;padding:11px 8px;background:transparent;color:#9eabca;font:inherit;font-size:12px;cursor:pointer}
+.auth-tab.active{background:linear-gradient(100deg,#5126c9,#7a43ed);color:#fff;box-shadow:0 5px 16px #773dff33}
+.auth-panel[hidden]{display:none}
+.auth-panel h2{margin:10px 0}
+.auth-panel form{margin-top:20px}
+.auth-submit{display:flex;justify-content:center;align-items:center;gap:10px}
+.auth-switch-hint{text-align:center;margin-top:20px!important}
+.auth-switch-hint button{border:0;background:none;color:#b59bff;font:inherit;cursor:pointer}
+.field-hint{font-size:11px!important;color:#8190b4!important;margin-top:6px}
+.login-art-note{position:absolute;bottom:25px;right:40px;color:#b8c2e6;font-size:12px;display:flex;gap:9px;align-items:center}
+.login-art-note span{color:#b69aff}
+.hero-visual{flex-shrink:0}
+.glass-card{will-change:transform}
+.table-wrap{-webkit-overflow-scrolling:touch}
+.table-wrap table{min-width:620px}
+.account-card{overflow:hidden}
+@media(max-width:1100px){
+  .main{padding:22px}
+  .hero{padding:25px}
+  .hero-visual{width:38%}
+  .glass-card{width:205px;height:130px}
+}
+@media(max-width:900px){
+  .shell{display:block}
+  .sidebar{position:fixed;z-index:120;top:0;right:0;bottom:0;width:min(86vw,310px);height:100dvh;padding:22px 16px;transform:translateX(110%);transition:transform .28s ease;box-shadow:-20px 0 55px #0008;overflow-y:auto}
+  body.nav-open .sidebar{transform:translateX(0)}
+  .sidebar .brand{padding:0 8px 22px}
+  .sidebar .brand>span:last-child,.sidebar nav a span,.sidebar .nav-title,.sidebar .side-card,.sidebar .side-footer{display:initial}
+  .sidebar .nav-title{display:block}
+  .sidebar nav a{justify-content:flex-start;font-size:13px;padding:12px}
+  .sidebar-backdrop{display:block;position:fixed;inset:0;background:#030611a8;backdrop-filter:blur(3px);z-index:110;opacity:0;visibility:hidden;transition:.25s}
+  body.nav-open .sidebar-backdrop{opacity:1;visibility:visible}
+  .mobile-menu-toggle{display:flex;align-items:center;gap:8px;position:fixed;z-index:105;top:12px;right:12px;border:1px solid #46517e;background:#171f40;color:#fff;border-radius:12px;padding:9px 13px;font:inherit;font-size:12px;box-shadow:0 8px 25px #0005}
+  .main{width:100%;max-width:none;padding:70px 20px 24px}
+  .topbar{padding-right:0}
+  .hero-visual{display:grid;width:38%;min-width:180px;height:160px}
+  .glass-card{width:190px;height:120px;padding:14px}
+  .glass-card b{font-size:22px}
+  .glass-card strong{font-size:17px}
+  .orbit{width:210px;height:145px}
+  .o2{width:230px;height:120px}
+  .login-page{grid-template-columns:1fr 1fr;gap:18px;padding:20px;max-width:100%}
+  .login-art{min-height:540px;padding:28px}
+  .login-art h1{margin-top:75px;font-size:32px}
+  .login-orbit{width:190px;height:190px}
+  .login-box{padding:25px}
+}
+@media(max-width:650px){
+  .main{padding:66px 13px 22px}
+  .topbar{align-items:flex-start;margin-bottom:17px}
+  .topbar h1{font-size:21px;line-height:1.6}
+  .topbar p{font-size:11px;line-height:1.9}
+  .userchip{padding:7px 9px}
+  .userchip span{display:none}
+  .hero{padding:17px;min-height:0;gap:5px}
+  .hero>div:first-child{flex:1;min-width:0}
+  .hero h2{font-size:21px;line-height:1.55}
+  .hero p{font-size:11px;line-height:1.8}
+  .hero .button{padding:10px 12px;font-size:10px}
+  .hero-visual{width:37%;min-width:112px;height:125px;margin-left:-5px}
+  .glass-card{width:140px;height:94px;padding:9px;border-radius:13px}
+  .glass-card span{font-size:7px}
+  .glass-card b{font-size:17px}
+  .glass-card strong{font-size:13px}
+  .glass-card strong small{font-size:7px}
+  .glass-card div{font-size:7px;letter-spacing:1px}
+  .orbit{width:140px;height:90px}
+  .o2{width:155px;height:80px}
+  .floatcoin{width:28px;height:28px;font-size:11px;right:12%;bottom:0}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .stat{padding:13px;border-radius:13px}
+  .stat-icon{width:31px;height:31px;font-size:17px;margin-bottom:8px}
+  .stat h2{font-size:17px;line-height:1.6}
+  .stat h2 small{font-size:9px}
+  .stat small{font-size:10px}
+  .compact{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .two-col,.assistant-layout{grid-template-columns:1fr;gap:11px}
+  .panel{padding:14px;margin-bottom:12px;border-radius:15px}
+  .panel h3{font-size:13px}
+  .panel-head{gap:8px;align-items:flex-start}
+  .panel-head a{font-size:10px}
+  .form-grid{grid-template-columns:1fr;gap:10px}
+  .form-grid label[style*="grid-column"],.wide-field{grid-column:auto!important}
+  .form-grid input,.form-grid select,.panel input,.panel select,.login-box input{min-height:46px;font-size:14px}
+  .table-wrap table{min-width:590px}
+  .budget-grid,.goal-grid,.account-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .account-card{min-height:170px;padding:14px}
+  .account-card strong{font-size:17px}
+  .account-symbol{margin:12px 0 6px}
+  .login-page{display:block;padding:12px;min-height:100dvh}
+  .login-art{display:none}
+  .login-box{max-width:480px;margin:6vh auto 20px;padding:22px 18px;border-radius:20px}
+  .login-box h2{font-size:21px}
+  .auth-tabs{margin-bottom:20px}
+  .auth-tab{font-size:11px}
+  .toast{top:12px;left:12px;right:12px;font-size:12px}
+  footer{gap:8px;flex-wrap:wrap;font-size:10px}
+}
+@media(max-width:380px){
+  .hero-visual{min-width:95px;width:33%}
+  .glass-card{width:120px;height:86px}
+  .stats{gap:7px}
+  .stat{padding:10px}
+  .stat h2{font-size:15px}
+  .budget-grid,.goal-grid,.account-grid{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+
+.dashboard-actions{display:flex;align-items:center;gap:10px}
+.privacy-toggle{white-space:nowrap}
+body.money-hidden .sensitive-number{filter:blur(8px);user-select:none}
+.chart-summary{font-size:11px;color:#7f8cad;margin:12px 0 0}
+.chart-empty{min-height:180px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;color:#8e9abb}
+.chart-empty>span{width:45px;height:45px;display:grid;place-items:center;border-radius:14px;background:#252e55;color:#b59aff;font-size:23px}
+.chart-empty p{font-size:12px;margin:0}
+@media(max-width:650px){.dashboard-actions{gap:6px}.privacy-toggle{font-size:9px;padding:8px}.dashboard-actions .userchip{display:none}}
+
+.logout-link{border:0;background:transparent;color:#9eabcc;font:inherit;font-size:11px;cursor:pointer;padding:0}
+.logout-link:hover{color:#fff}
+
+.debt-balance{font-size:12px;color:#aab6d5;margin:8px 0}
+.debt-balance strong{color:#48dfb8}
+.debt-payment-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0;padding:12px;background:#0d142c;border:1px solid #29335a;border-radius:12px}
+.debt-payment-form label{font-size:11px;color:#9eabca}
+.debt-payment-form input,.debt-payment-form select{width:100%;margin-top:5px;padding:9px;background:#121b37;color:#fff;border:1px solid #303d66;border-radius:8px;font:inherit;min-width:0}
+@media(max-width:650px){.debt-payment-form{grid-template-columns:1fr}}

@@ -1,1 +1,46 @@
-{% extends "base.html" %}{% block content %}<main class="login-page"><section class="login-art"><a class="brand" href="#"><span class="logo">S</span><span><b>SmartLife</b><small>PERSONAL FINANCE</small></span></a><span class="kicker">FINANCE, BUT MAKE IT SIMPLE</span><h1>آرامش مالی،<br><em>از همین امروز.</em></h1><p>درآمد، هزینه، هدف و عادت‌هایت را در یک فضای زیبا و هوشمند مدیریت کن.</p><div class="login-orbit">◈<span>✦</span></div></section><section class="login-box"><span class="kicker">WELCOME BACK</span><h2>ورود به SmartLife</h2><p>برای ورود، اطلاعات حساب خودت را وارد کن.</p><form method="post"><label>نام کاربری<input name="username" required placeholder="نام کاربری"></label><label>رمز عبور<input name="password" type="password" required placeholder="رمز عبور"></label><button class="button full">ورود به داشبورد ↗</button></form><div class="demo">برای استفاده، حساب شخصی بساز. دسترسی مدیریت فقط برای مدیر سامانه فعال است.</div><hr><h3>حساب جدید بساز</h3><form method="post" action="/register"><label>نام کاربری<input name="username" required></label><label>رمز عبور<input name="password" type="password" required></label><button class="button soft full">ثبت‌نام رایگان</button></form></section></main>{% endblock %}
+{% extends "base.html" %}
+{% block content %}
+<main class="login-page">
+  <section class="login-art">
+    <a class="brand" href="/login"><span class="logo">S</span><span><b>SmartLife</b><small>PERSONAL FINANCE</small></span></a>
+    <span class="kicker">FINANCE, BUT MAKE IT SIMPLE</span>
+    <h1>آرامش مالی،<br><em>از همین امروز.</em></h1>
+    <p>درآمد، هزینه، هدف و عادت‌هایت را در یک فضای زیبا و هوشمند مدیریت کن.</p>
+    <div class="login-orbit">◈<span>✦</span></div>
+    <div class="login-art-note"><span>✦</span> یک قدم کوچک امروز، آرامش بیشتر فردا</div>
+  </section>
+  <section class="login-box">
+    <div class="auth-tabs" role="tablist" aria-label="ورود یا ثبت نام">
+      <button type="button" class="auth-tab active" data-auth-tab="login" aria-selected="true">ورود به حساب</button>
+      <button type="button" class="auth-tab" data-auth-tab="register" aria-selected="false">ساخت حساب جدید</button>
+    </div>
+    <section class="auth-panel" data-auth-panel="login">
+      <span class="kicker">WELCOME BACK</span>
+      <h2>خوش برگشتی!</h2>
+      <p>برای ادامه، اطلاعات حساب خودت را وارد کن.</p>
+      <form method="post" action="/login">
+        <label>نام کاربری<input name="username" autocomplete="username" required placeholder="نام کاربری"></label>
+        <label class="password-label">رمز عبور
+          <span class="password-wrap"><input name="password" type="password" autocomplete="current-password" required placeholder="رمز عبور"><button class="password-toggle" type="button" aria-label="نمایش رمز عبور">نمایش</button></span>
+        </label>
+        <button class="button full auth-submit">ورود به داشبورد <span>↗</span></button>
+      </form>
+      <p class="auth-switch-hint">حساب نداری؟ <button type="button" data-auth-tab="register">رایگان ثبت‌نام کن</button></p>
+    </section>
+    <section class="auth-panel" data-auth-panel="register" hidden>
+      <span class="kicker">START YOUR JOURNEY</span>
+      <h2>حساب شخصی بساز</h2>
+      <p>چند لحظه تا ساخت فضای مالی شخصی تو فاصله است.</p>
+      <form method="post" action="/register">
+        <label>نام کاربری<input name="username" autocomplete="username" minlength="3" required placeholder="حداقل ۳ کاراکتر"></label>
+        <label class="password-label">رمز عبور
+          <span class="password-wrap"><input name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="حداقل ۸ کاراکتر"><button class="password-toggle" type="button" aria-label="نمایش رمز عبور">نمایش</button></span>
+        </label>
+        <p class="field-hint">برای امنیت بیشتر از رمز طولانی و غیرقابل حدس استفاده کن.</p>
+        <button class="button soft full auth-submit">ساخت حساب و شروع <span>✦</span></button>
+      </form>
+      <p class="auth-switch-hint">قبلاً حساب ساختی؟ <button type="button" data-auth-tab="login">وارد شو</button></p>
+    </section>
+  </section>
+</main>
+{% endblock %}
